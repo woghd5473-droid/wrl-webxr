@@ -35,9 +35,9 @@
 - [x] **Step 2-A — 단순 모델 FK 검증 (PC)** — `fk.html`에서 2-DOF 관절각 슬라이더, 팔꿈치·EE World Position, 삼각함수 FK 비교를 구현하고 PC 브라우저에서 확인 (2026-12-18)
 - [x] **Step 2-B — Panda URDF 로딩:** `assets/panda/`(공개 `panda.urdf` + 10개 `.obj` 메쉬)와 `js/panda_urdf.js`(URDF XML 파싱, Z-up→Y-up 변환, 2단 관절 계층) 구현 및 PC 브라우저 표시 확인 (2026-12-20)
 - [x] **Step 3 — 기본 IK 구현 (PC):** `js/panda_ik.js`(7-DOF Geometric Position Jacobian + Damped Least Squares + Null-space Home 보정 + URDF soft limit) 및 `panda_ik.html` PC 드래그 제어 구현·확인 (2026-12-20)
-- [ ] **Step 4 — XR 컨트롤러 인터랙션:** `js/xr_grab.js` 구현 완료(중지 Grip Direct Grab, 검지 Trigger Remote Grab + 조이스틱 깊이 조절, Grab Offset, Scaled Manipulation 1.0x/0.5x, A/X 리셋, VR 3D 정보판) — **Quest 2 실기 테스트 검증 예정**
-- [ ] **Step 5 — 통합 제어 및 안정화 (MVP):** Quest 2 실기 검증 후 조작감·오차·예외 처리 튜닝
-- [ ] **Step 6 — 선택 기능 및 최종 정리:** Remote Grab & Scaled Manipulation 실기 비교 검증, 오차 측정 및 결과 정리
+- [x] **Step 4 — XR 컨트롤러 인터랙션:** `js/xr_grab.js` 구현 및 Quest 2 실기 검증 완료(중지 Grip Direct Grab, 검지 Trigger Remote Grab + 조이스틱 깊이 조절, Grab Offset, Scaled Manipulation 1.0x/0.5x, A/X 리셋, VR 3D 정보판) (2026-12-20)
+- [x] **Step 5 — 통합 제어 및 안정화 (MVP):** GitHub Pages 영구 HTTPS 배포(`https://woghd5473-droid.github.io/wrl-webxr/`), 고화질 `visual` 메쉬 복원, WebXR `tick` 루프 및 `oculus-touch-controls` 수정 후 Quest 2 실기에서 7-DOF 실시간 IK 추종 확인 (2026-12-20)
+- [ ] **Step 6 — 선택 기능 고도화 및 최종 정리:** 버튼 UX 튜닝, 오차 측정, 한계(자기 충돌 미반영 등) 분석 및 중간·최종 보고 정리
 
 ---
 
@@ -89,6 +89,13 @@
 - **환경 확인:** PC에 `Python 3.9.12`, `git`, `ssh` 설치 확인 (`node`, `cloudflared`, `ngrok`, `openssl`, `adb` 미설치). `python -m http.server 8000` + `ssh -R 80:localhost:8000 nokey@localhost.run`으로 무료 HTTPS 터널 정상 생성 확인.
 - **보류 사유:** Quest 2 배터리 부족으로 HMD 실제 접속(Step 1-B)은 충전 후로 보류하고, 중간보고 일정이 빠듯해 PC에서 바로 Step 2(2-DOF FK → Panda URDF) 구현을 먼저 진행하기로 결정.
 - **학습 내용:** `<a-entity>`와 Component 구조, 오른손 법칙 축 회전, Visual(`a-cylinder`)과 Joint(`a-entity`) 분리, Local vs World Position 및 부모 좌표계 회전에 따른 자식 좌표 변환(FK) 학습.
+
+### 2026-12-20 — Panda 7-DOF URDF + IK + Quest 2 WebXR 실기 검증 및 트러블슈팅
+- **구현 내용:** `assets/panda/`(공개 `panda.urdf` + OBJ 메쉬), `js/panda_urdf.js`(XML 파싱 + Z-up→Y-up 변환), `js/panda_ik.js`(7-DOF Geometric Position Jacobian + DLS + Null-space Home 보정 + URDF soft limit), `js/xr_grab.js`(Direct/Remote Grab + 조이스틱 깊이 + Scaled Manipulation), `panda_ik.html` 구현.
+- **트러블슈팅 1 (무료 터널 로딩 멈춤):** `localhost.run` 무료 티어 속도 제한과 무압축 10MB 메쉬 전송으로 `1/10`에서 중단됨 → GitHub Pages(`https://woghd5473-droid.github.io/wrl-webxr/`) 영구 배포로 해결하여 고화질 `visual` 메쉬도 고속 로딩 확인.
+- **트러블슈팅 2 (VR 모드에서 조작 무반응):** `window.requestAnimationFrame()`은 WebXR `immersive-vr` 세션 진입 시 브라우저에 의해 정지됨 → A-Frame `tick()` 컴포넌트(`panda-ik-loop`)로 교체하여 `XRSession.requestAnimationFrame`에서 정상 실행.
+- **트러블슈팅 3 (VR 컨트롤러 미표시):** A-Frame 1.6.0 실제 소스 검증 결과 `meta-touch-controls` 미포함(`oculus-touch-controls` 사용 필요) 확인 → 복원 + WebXR Gamepad 직접 폴링 백업 + `?v=3` 캐시 갱신으로 해결.
+- **실기 확인 결과:** Quest 2에서 고화질 Panda 로봇의 7개 관절이 컨트롤러 조작에 따라 부드럽게 실시간 추종함을 확인. 단, 링크 간 자기 충돌(Self-Collision) 미반영으로 그리퍼가 팔 링크를 통과하는 한계 확인.
 
 ### 2026-12-18 — Step 2-A · 2-DOF FK 구현 및 PC 브라우저 검증
 

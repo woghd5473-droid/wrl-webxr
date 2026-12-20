@@ -5,10 +5,10 @@
     <title>WRL Step 2-B & 3 — Franka Emika Panda URDF + PC 드래그 7-DOF IK</title>
     <!-- A-Frame 1.6.0 (Three.js, WebGL, WebXR 포함) -->
     <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
-    <!-- 모듈화된 Panda URDF 로더, 7-DOF IK 솔버, WebXR 컨트롤러 인터랙션 (캐시 갱신용 ?v=3) -->
-    <script src="js/panda_urdf.js?v=3"></script>
-    <script src="js/panda_ik.js?v=3"></script>
-    <script src="js/xr_grab.js?v=3"></script>
+    <!-- 모듈화된 Panda URDF 로더, 7-DOF IK 솔버, WebXR 컨트롤러 인터랙션 (캐시 갱신용 ?v=4) -->
+    <script src="js/panda_urdf.js?v=4"></script>
+    <script src="js/panda_ik.js?v=4"></script>
+    <script src="js/xr_grab.js?v=4"></script>
     <script>
       // WebXR immersive-vr 세션에서는 window.requestAnimationFrame이 정지되므로
       // 반드시 A-Frame 컴포넌트의 tick(XRSession.requestAnimationFrame)으로 매 프레임 루프를 실행해야 함
@@ -211,10 +211,11 @@
         • <b>주황색 구 클릭+드래그:</b> 화면 평면 이동<br />
         • <b>Q / E 키</b> (또는 <b>휠 / Shift+드래그</b>): 앞·뒤 깊이 이동<br />
         • <b>빈 공간 드래그 / WASD:</b> 카메라 시점 이동<br /><br />
-        <b>Quest 2 VR 컨트롤러 조작법</b><br />
-        • <b>중지 그립(Grip):</b> 가까이서 직접 잡기 (Direct Grab)<br />
-        • <b>검지 트리거(Trigger):</b> 레이저 원거리 잡기 (+ <b>조이스틱</b> 깊이)<br />
-        • <b>A/X 버튼:</b> Home 리셋 · <b>B/Y 버튼:</b> 감도 1.0x ↔ 0.5x
+        <b>Quest 2 VR 컨트롤러 조작법 (v4)</b><br />
+        • <b>그립 / 트리거 (자동 전환):</b> 가까이선 직접 잡기, 멀리선 레이저 잡기<br />
+        • <b>잡은 채 조이스틱 상/하:</b> 원거리 앞·뒤 깊이 조절<br />
+        • <b>안 잡은 채 조이스틱 좌/우:</b> 로봇 주위 45° 시점 이동 (360° 관찰)<br />
+        • <b>A/X:</b> Home 리셋 · <b>B/Y:</b> 감도 1.0x ↔ 0.5x
       </div>
     </div>
 
@@ -293,6 +294,7 @@
         const cameraEl = document.getElementById('main-camera');
         const leftHandEl = document.getElementById('left-hand');
         const rightHandEl = document.getElementById('right-hand');
+        const vrPanelEl = document.getElementById('vr-panel');
         const vrPanelTextEl = document.getElementById('vr-panel-text');
         const pandaMountEl = document.getElementById('panda-mount');
         const targetSphereEl = document.getElementById('target-sphere');
@@ -317,11 +319,59 @@
         const jointValLabels = [];
         const pressedKeys = new Set();
 
-        // PC / VR 카메라 리그 프리셋 (VR 진입 시 바닥 높이 y=0, 수평 정렬로 멀미 방지 및 팔 닿는 거리 확보)
+        // PC / VR 카메라 리그 프리셋 및 로봇 중심 360도 공전(Orbit Snap Turn) 상태
         const PC_RIG_POS = { x: 0.55, y: 1.35, z: 0.15 };
         const PC_RIG_ROT = { x: -16, y: 20, z: 0 };
-        const VR_RIG_POS = { x: 0.0, y: 0.0, z: -0.25 };
-        const VR_RIG_ROT = { x: 0, y: 0, z: 0 };
+        const ROBOT_CENTER_X = 0.0;
+        const ROBOT_CENTER_Z = -1.1;
+        const VR_ORBIT_RADIUS = 0.85; // 로봇 중심에서 사용자까지 거리 (팔 뻗으면 닿는 거리)
+        let vrOrbitAngleDeg = 0;      // 0도 = 정면, 45도 단위 공전
+
+        // 로봇 테이블 바닥 및 베이스 기둥(Keep-out Cylinder) 안전 제한 적용
+        function clampTargetPosition(pos) {
+          // 1. 테이블 윗면(y = 0.75m) 아래로 파고들지 못하게 하한 적용
+          if (pos.y < 0.78) pos.y = 0.78;
+          // 2. 로봇 베이스 기둥(수평 반경 0.16m, 높이 y < 1.12m) 관통 방지
+          if (pos.y < 1.12) {
+            const dx = pos.x - ROBOT_CENTER_X;
+            const dz = pos.z - ROBOT_CENTER_Z;
+            const distXZ = Math.hypot(dx, dz);
+            const minRadius = 0.16;
+            if (distXZ < minRadius) {
+              if (distXZ < 1e-4) {
+                pos.z = ROBOT_CENTER_Z + minRadius;
+              } else {
+                const s = minRadius / distXZ;
+                pos.x = ROBOT_CENTER_X + dx * s;
+                pos.z = ROBOT_CENTER_Z + dz * s;
+              }
+            }
+          }
+        }
+
+        function applyVROrbitRig() {
+          const rad = THREE.MathUtils.degToRad(vrOrbitAngleDeg);
+          const rigX = ROBOT_CENTER_X + Math.sin(rad) * VR_ORBIT_RADIUS;
+          const rigZ = ROBOT_CENTER_Z + Math.cos(rad) * VR_ORBIT_RADIUS;
+          cameraRigEl.setAttribute('position', { x: rigX, y: 0, z: rigZ });
+          cameraRigEl.setAttribute('rotation', { x: 0, y: vrOrbitAngleDeg, z: 0 });
+
+          // 3D 정보판도 현재 바라보는 각도의 왼쪽 편에 따라 회전해 뒷면에서도 정면으로 읽히도록 배치
+          if (vrPanelEl) {
+            const panelRad = THREE.MathUtils.degToRad(vrOrbitAngleDeg - 90);
+            const px = ROBOT_CENTER_X + Math.sin(panelRad) * 0.78;
+            const pz = ROBOT_CENTER_Z + Math.cos(panelRad) * 0.78;
+            vrPanelEl.setAttribute('position', { x: px, y: 1.35, z: pz });
+            vrPanelEl.setAttribute('rotation', { x: 0, y: vrOrbitAngleDeg + 22, z: 0 });
+          }
+        }
+
+        function orbitSnap(dirSign) {
+          if (!isInVR) return;
+          // 조이스틱 오른쪽(+1) -> 시계 반대 방향 45도 이동하여 오른쪽 측면에서 바라봄
+          vrOrbitAngleDeg = (vrOrbitAngleDeg + dirSign * 45 + 360) % 360;
+          applyVROrbitRig();
+        }
 
         // Target <-> EE 오차 시각화 선
         let errorLine = null;
@@ -491,10 +541,7 @@
                 targetSphereEl.object3D.position.copy(planeHit).add(grabOffset);
               }
               lastMouseY = e.clientY;
-              // 테이블 바닥(y=0.78m) 아래로 너무 내려가지 않도록 안전 하한 적용
-              if (targetSphereEl.object3D.position.y < 0.78) {
-                targetSphereEl.object3D.position.y = 0.78;
-              }
+              clampTargetPosition(targetSphereEl.object3D.position);
               return;
             }
 
@@ -535,9 +582,7 @@
               // 휠 위로 굴리면 멀어지고, 아래로 당기면 가까워지도록 이동
               const delta = -Math.sign(e.deltaY) * 0.04;
               targetSphereEl.object3D.position.addScaledVector(camForward, delta);
-              if (targetSphereEl.object3D.position.y < 0.78) {
-                targetSphereEl.object3D.position.y = 0.78;
-              }
+              clampTargetPosition(targetSphereEl.object3D.position);
               if (isDragging) {
                 targetSphereEl.object3D.getWorldPosition(tempWorldA);
                 dragPlane.setFromNormalAndCoplanarPoint(camForward, tempWorldA);
@@ -560,8 +605,8 @@
         // VR 진입 / 종료 시 카메라 리그 자동 정렬 (기울어짐 방지 & 손 닿는 거리 배치)
         sceneEl.addEventListener('enter-vr', () => {
           isInVR = true;
-          cameraRigEl.setAttribute('position', VR_RIG_POS);
-          cameraRigEl.setAttribute('rotation', VR_RIG_ROT);
+          vrOrbitAngleDeg = 0;
+          applyVROrbitRig();
           cameraEl.setAttribute('look-controls', 'enabled', false);
         });
 
@@ -589,9 +634,7 @@
                 threeCam.getWorldDirection(camForward);
                 const dirSign = (pressedKeys.has('q') ? 1 : 0) - (pressedKeys.has('e') ? 1 : 0);
                 targetSphereEl.object3D.position.addScaledVector(camForward, dirSign * 0.65 * dtSec);
-                if (targetSphereEl.object3D.position.y < 0.78) {
-                  targetSphereEl.object3D.position.y = 0.78;
-                }
+                clampTargetPosition(targetSphereEl.object3D.position);
                 if (isDragging) {
                   targetSphereEl.object3D.getWorldPosition(tempWorldA);
                   dragPlane.setFromNormalAndCoplanarPoint(camForward, tempWorldA);
@@ -655,21 +698,21 @@
             if (vrPanelTextEl && vrTextCounter % 5 === 0) {
               const grabLabel =
                 xrStatus.grabType === 'direct'
-                  ? 'DIRECT (Grip)'
+                  ? 'DIRECT'
                   : xrStatus.grabType === 'remote'
-                  ? 'REMOTE (Trigger)'
+                  ? 'REMOTE'
                   : xrStatus.hovering
-                  ? 'HOVER (Ready)'
+                  ? `READY (${xrStatus.hoverMode === 'direct' ? 'DIRECT' : 'REMOTE'})`
                   : 'IDLE';
               const reachLabel = errMm < 5.0 ? 'OK' : 'OUT OF REACH';
               const textVal = [
-                'Franka Panda 7-DOF WebXR IK [v3]',
+                `Franka Panda 7-DOF IK [v4] View:${vrOrbitAngleDeg}deg`,
                 `Grab: ${grabLabel}  Scale: ${xrStatus.scale.toFixed(1)}x`,
                 `Target: ${fmtVec(tempBaseA)}`,
                 `EE    : ${fmtVec(tempBaseB)}`,
                 `Error : ${errMm.toFixed(1)} mm (${reachLabel})`,
-                'Grip=Direct | Trigger+Stick=Remote',
-                'A/X=Reset   | B/Y=Scale 1.0x/0.5x'
+                'Grip/Trig=Auto Grab | Stick L/R=Orbit',
+                'A/X=Reset | B/Y=Scale | Stick U/D=Depth'
               ].join('\n');
               vrPanelTextEl.setAttribute('value', textVal);
             }
@@ -719,13 +762,15 @@
             buildJointSliders(pandaRobot);
             setupMouseDragInteraction();
 
-            // Quest 2 양손 컨트롤러 인터랙션 연결
+            // Quest 2 양손 컨트롤러 인터랙션 연결 (자동 전환 원버튼 + 안전 반경 + 360도 시점 공전)
             xrGrabController = XRGrab.createXRGrabController({
               targetEl: targetSphereEl,
               leftHandEl,
               rightHandEl,
+              clampTargetPos: clampTargetPosition,
               onReset: resetToHome,
-              onModeChange: (m) => setMode(m)
+              onModeChange: (m) => setMode(m),
+              onOrbitSnap: orbitSnap
             });
 
             startUpdateLoop();
