@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <title>WRL Step 2-B & 3 — Franka Emika Panda URDF + PC 드래그 7-DOF IK</title>
+    <!-- A-Frame 1.6.0 (Three.js, WebGL, WebXR 포함) -->
+    <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+    <!-- 모듈화된 Panda URDF 로더, 7-DOF IK 솔버, WebXR 컨트롤러 인터랙션 -->
+    <script src="js/panda_urdf.js"></script>
+    <script src="js/panda_ik.js"></script>
+    <script src="js/xr_grab.js"></script>
+    <style>
+      body {
+        margin: 0;
+        font-family: 'Malgun Gothic', sans-serif;
+        user-select: none;
+      }
+
+      /* 왼쪽 상단 제어 및 상태 HUD */
+      #hud {
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        z-index: 999;
+        width: 325px;
+        max-height: calc(100vh - 24px);
+        overflow-y: auto;
+        background: rgba(15, 23, 42, 0.9);
+        color: #f8fafc;
+        padding: 14px 16px;
+        border-radius: 10px;
+        font-size: 12.5px;
+        line-height: 1.45;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      }
+
+      #hud h3 {
+        margin: 0 0 8px 0;
+        font-size: 14.5px;
+        color: #93c5fd;
+      }
+
+      .status-badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        margin-bottom: 8px;
+        background: #1e3a5f;
+        color: #bfdbfe;
+      }
+
+      .status-badge.ready {
+        background: #14532d;
+        color: #86efac;
+      }
+
+      .btn-row {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+
+      .btn {
+        flex: 1;
+        padding: 6px 8px;
+        border: 1px solid #475569;
+        border-radius: 6px;
+        background: #1e293b;
+        color: #e2e8f0;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .btn:hover {
+        background: #334155;
+      }
+
+      .btn.active {
+        background: #2563eb;
+        border-color: #60a5fa;
+        color: #ffffff;
+      }
+
+      .readout {
+        background: rgba(30, 41, 59, 0.95);
+        border: 1px solid #334155;
+        border-radius: 6px;
+        padding: 8px 10px;
+        margin-bottom: 10px;
+        font-family: Consolas, monospace;
+        font-size: 11.8px;
+      }
+
+      .readout-row {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 3px;
+      }
+
+      .readout-row:last-child {
+        margin-bottom: 0;
+      }
+
+      .err-ok {
+        color: #4ade80;
+        font-weight: 700;
+      }
+
+      .err-warn {
+        color: #fbbf24;
+        font-weight: 700;
+      }
+
+      .joint-list {
+        border-top: 1px solid #334155;
+        padding-top: 8px;
+      }
+
+      .joint-item {
+        margin-bottom: 6px;
+      }
+
+      .joint-header {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11.5px;
+        color: #cbd5e1;
+      }
+
+      .joint-item input[type='range'] {
+        width: 100%;
+        height: 14px;
+        cursor: pointer;
+      }
+
+      .help-box {
+        margin-top: 10px;
+        padding: 8px 10px;
+        background: rgba(30, 58, 95, 0.55);
+        border: 1px solid #3b82f6;
+        border-radius: 6px;
+        font-size: 11.5px;
+        color: #dbeafe;
+      }
+
+      .help-box b {
+        color: #ffffff;
+      }
+
+      /* 드래그 가능 상태 커서 안내 */
+      body.hover-target {
+        cursor: grab;
+      }
+      body.dragging-target {
+        cursor: grabbing;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- 제어 및 검증 HUD -->
+    <div id="hud">
+      <h3>Franka Emika Panda (7-DOF) IK</h3>
+      <div id="status-badge" class="status-badge">URDF 모델 로딩 중...</div>
+
+      <div class="btn-row">
+        <button id="btn-mode-ik" class="btn active" type="button">IK 드래그 모드</button>
+        <button id="btn-mode-fk" class="btn" type="button">FK 수동 슬라이더</button>
+      </div>
+      <div class="btn-row">
+        <button id="btn-reset" class="btn" type="button">Home 자세 리셋</button>
+        <button id="btn-sync-target" class="btn" type="button">목표를 EE로 정렬</button>
+      </div>
+
+      <div class="readout">
+        <div class="readout-row">
+          <span>Target (Base 기준):</span>
+          <span id="out-target">(0.000, 0.000, 0.000)</span>
+        </div>
+        <div class="readout-row">
+          <span>EE 실제 (Base 기준):</span>
+          <span id="out-ee">(0.000, 0.000, 0.000)</span>
+        </div>
+        <div class="readout-row">
+          <span>위치 오차 (Error):</span>
+          <span id="out-err" class="err-ok">0.0 mm</span>
+        </div>
+        <div class="readout-row">
+          <span>상태:</span>
+          <span id="out-reach">대기 중</span>
+        </div>
+      </div>
+
+      <div id="joint-list" class="joint-list"></div>
+
+      <div class="help-box">
+        <b>PC 마우스 / 키보드 조작법</b><br />
+        • <b>주황색 구 클릭+드래그:</b> 화면 평면 이동<br />
+        • <b>Q / E 키</b> (또는 <b>휠 / Shift+드래그</b>): 앞·뒤 깊이 이동<br />
+        • <b>빈 공간 드래그 / WASD:</b> 카메라 시점 이동<br /><br />
+        <b>Quest 2 VR 컨트롤러 조작법</b><br />
+        • <b>중지 그립(Grip):</b> 가까이서 직접 잡기 (Direct Grab)<br />
+        • <b>검지 트리거(Trigger):</b> 레이저 원거리 잡기 (+ <b>조이스틱</b> 깊이)<br />
+        • <b>A/X 버튼:</b> Home 리셋 · <b>B/Y 버튼:</b> 감도 1.0x ↔ 0.5x
+      </div>
+    </div>
+
+    <!-- A-Frame 3D / WebXR 장면 -->
+    <a-scene background="color: #dbe4ee" renderer="antialias: true; colorManagement: true">
+      <!-- 조명 -->
+      <a-light type="ambient" color="#ffffff" intensity="0.65"></a-light>
+      <a-light type="directional" color="#ffffff" intensity="0.85" position="2 4 3"></a-light>
+      <a-light type="directional" color="#bfdbfe" intensity="0.4" position="-3 2 -2"></a-light>
+
+      <!-- 카메라 및 양손 VR 컨트롤러 리그 (PC: 보기 좋은 각도 / VR 진입 시 바닥 높이로 자동 정렬) -->
+      <a-entity id="camera-rig" position="0.55 1.35 0.15" rotation="-16 20 0">
+        <a-camera id="main-camera" position="0 0 0" look-controls="enabled: true" wasd-controls="acceleration: 18"></a-camera>
+
+        <!-- Meta Quest 2 왼손 / 오른손 컨트롤러 (WebXR 추적 + 3D 모델 + 버튼 이벤트) -->
+        <a-entity id="left-hand" oculus-touch-controls="hand: left; model: true">
+          <a-sphere radius="0.015" color="#38bdf8" opacity="0.8" transparent="true"></a-sphere>
+        </a-entity>
+        <a-entity id="right-hand" oculus-touch-controls="hand: right; model: true">
+          <a-sphere radius="0.015" color="#f97316" opacity="0.8" transparent="true"></a-sphere>
+        </a-entity>
+      </a-entity>
+
+      <!-- 바닥 및 작업 테이블 -->
+      <a-plane position="0 0 -1.0" rotation="-90 0 0" width="10" height="10" color="#cbd5e1"></a-plane>
+      <a-box position="0 0.375 -1.1" width="1.2" height="0.75" depth="0.9" color="#94a3b8"></a-box>
+
+      <!-- VR 모드에서도 상태와 오차를 볼 수 있는 3D 공중 정보판 -->
+      <a-entity id="vr-panel" position="-0.78 1.35 -1.1" rotation="0 22 0">
+        <a-plane width="0.64" height="0.34" color="#0f172a" opacity="0.88" transparent="true"></a-plane>
+        <a-text
+          id="vr-panel-text"
+          position="-0.29 0.13 0.005"
+          width="0.58"
+          align="left"
+          anchor="left"
+          baseline="top"
+          color="#f8fafc"
+          wrap-count="36"
+          value="Franka Panda 7-DOF IK\nLoading URDF..."
+        ></a-text>
+      </a-entity>
+
+      <!-- Panda 로봇 마운트 지점 (테이블 윗면 y = 0.75m) -->
+      <a-entity id="panda-mount" position="0 0.75 -1.1">
+        <!-- 로봇 Base 기준 좌표축(Three.js Y-up 기준: X 빨강, Y 초록, Z 파랑) -->
+        <a-cylinder position="0.15 0.002 0" rotation="0 0 -90" height="0.3" radius="0.004" color="#ef4444"></a-cylinder>
+        <a-cylinder position="0 0.152 0" rotation="0 0 0" height="0.3" radius="0.004" color="#22c55e"></a-cylinder>
+        <a-cylinder position="0 0.002 0.15" rotation="90 0 0" height="0.3" radius="0.004" color="#3b82f6"></a-cylinder>
+      </a-entity>
+
+      <!-- 사용자가 드래그해서 움직이는 EE 목표 구 (Target Sphere) -->
+      <a-sphere
+        id="target-sphere"
+        position="0.3 1.25 -1.1"
+        radius="0.055"
+        material="color: #f97316; opacity: 0.78; transparent: true; roughness: 0.25"
+      ></a-sphere>
+
+      <!-- 실제 Panda EE(panda_grasptarget) 위치를 표시하는 작은 초록 구 -->
+      <a-sphere
+        id="ee-marker"
+        position="0.3 1.25 -1.1"
+        radius="0.02"
+        material="color: #22c55e; emissive: #16a34a; emissiveIntensity: 0.5"
+      ></a-sphere>
+    </a-scene>
+
+    <script>
+      (function () {
+        'use strict';
+
+        // DOM 요소 참조
+        const sceneEl = document.querySelector('a-scene');
+        const cameraRigEl = document.getElementById('camera-rig');
+        const cameraEl = document.getElementById('main-camera');
+        const leftHandEl = document.getElementById('left-hand');
+        const rightHandEl = document.getElementById('right-hand');
+        const vrPanelTextEl = document.getElementById('vr-panel-text');
+        const pandaMountEl = document.getElementById('panda-mount');
+        const targetSphereEl = document.getElementById('target-sphere');
+        const eeMarkerEl = document.getElementById('ee-marker');
+
+        const statusBadge = document.getElementById('status-badge');
+        const btnModeIK = document.getElementById('btn-mode-ik');
+        const btnModeFK = document.getElementById('btn-mode-fk');
+        const btnReset = document.getElementById('btn-reset');
+        const btnSyncTarget = document.getElementById('btn-sync-target');
+        const outTarget = document.getElementById('out-target');
+        const outEE = document.getElementById('out-ee');
+        const outErr = document.getElementById('out-err');
+        const outReach = document.getElementById('out-reach');
+        const jointListEl = document.getElementById('joint-list');
+
+        let pandaRobot = null;
+        let xrGrabController = null;
+        let controlMode = 'ik'; // 'ik' 또는 'fk'
+        let isInVR = false;
+        const jointSliders = [];
+        const jointValLabels = [];
+        const pressedKeys = new Set();
+
+        // PC / VR 카메라 리그 프리셋 (VR 진입 시 바닥 높이 y=0, 수평 정렬로 멀미 방지 및 팔 닿는 거리 확보)
+        const PC_RIG_POS = { x: 0.55, y: 1.35, z: 0.15 };
+        const PC_RIG_ROT = { x: -16, y: 20, z: 0 };
+        const VR_RIG_POS = { x: 0.0, y: 0.0, z: -0.35 };
+        const VR_RIG_ROT = { x: 0, y: 0, z: 0 };
+
+        // Target <-> EE 오차 시각화 선
+        let errorLine = null;
+        let errorLinePositions = null;
+
+        // 마우스 드래그(Raycaster + 카메라 수직 평면 교차) 상태
+        const raycaster = new THREE.Raycaster();
+        const mouseNDC = new THREE.Vector2();
+        const dragPlane = new THREE.Plane();
+        const planeHit = new THREE.Vector3();
+        const grabOffset = new THREE.Vector3();
+        const camForward = new THREE.Vector3();
+        const tempWorldA = new THREE.Vector3();
+        const tempWorldB = new THREE.Vector3();
+        const tempBaseA = new THREE.Vector3();
+        const tempBaseB = new THREE.Vector3();
+
+        let isDragging = false;
+        let isHoveringTarget = false;
+        let lastMouseY = 0;
+
+        function fmtVec(v) {
+          return `(${v.x.toFixed(3)}, ${v.y.toFixed(3)}, ${v.z.toFixed(3)})`;
+        }
+
+        function setMode(mode) {
+          controlMode = mode;
+          btnModeIK.classList.toggle('active', mode === 'ik');
+          btnModeFK.classList.toggle('active', mode === 'fk');
+          for (const sl of jointSliders) {
+            sl.disabled = mode === 'ik';
+          }
+          if (mode === 'ik' && pandaRobot) {
+            // IK 모드로 돌아올 때 목표 구를 현재 EE 위치에 맞춰 갑작스러운 튐(Snapping) 방지
+            syncTargetToEE();
+          }
+        }
+
+        function syncTargetToEE() {
+          if (!pandaRobot) return;
+          pandaRobot.getEEWorldPosition(tempWorldA);
+          targetSphereEl.object3D.position.copy(tempWorldA);
+        }
+
+        function updateJointSliderUI() {
+          if (!pandaRobot) return;
+          for (let i = 0; i < pandaRobot.joints.length; i++) {
+            const rad = pandaRobot.joints[i].value;
+            const deg = THREE.MathUtils.radToDeg(rad);
+            jointSliders[i].value = rad.toFixed(4);
+            jointValLabels[i].textContent = `${deg.toFixed(1)}°`;
+          }
+        }
+
+        function buildJointSliders(robot) {
+          jointListEl.innerHTML = '';
+          jointSliders.length = 0;
+          jointValLabels.length = 0;
+
+          robot.joints.forEach((jt, idx) => {
+            const item = document.createElement('div');
+            item.className = 'joint-item';
+
+            const header = document.createElement('div');
+            header.className = 'joint-header';
+
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = `Joint ${idx + 1} (${jt.name})`;
+
+            const valSpan = document.createElement('span');
+            valSpan.textContent = '0.0°';
+
+            header.appendChild(nameSpan);
+            header.appendChild(valSpan);
+
+            const slider = document.createElement('input');
+            slider.type = 'range';
+            slider.min = jt.lower.toFixed(4);
+            slider.max = jt.upper.toFixed(4);
+            slider.step = '0.01';
+            slider.value = jt.value.toFixed(4);
+            slider.disabled = controlMode === 'ik';
+
+            slider.addEventListener('input', () => {
+              if (controlMode !== 'fk') return;
+              jt.setValue(parseFloat(slider.value));
+              robot.root.updateMatrixWorld(true);
+              valSpan.textContent = `${THREE.MathUtils.radToDeg(jt.value).toFixed(1)}°`;
+            });
+
+            item.appendChild(header);
+            item.appendChild(slider);
+            jointListEl.appendChild(item);
+
+            jointSliders.push(slider);
+            jointValLabels.push(valSpan);
+          });
+
+          updateJointSliderUI();
+        }
+
+        function setTargetHighlight(active) {
+          targetSphereEl.setAttribute('material', 'color', active ? '#06b6d4' : '#f97316');
+          targetSphereEl.setAttribute('material', 'opacity', active ? 0.92 : 0.78);
+        }
+
+        function getMouseRay(clientX, clientY) {
+          const canvas = sceneEl.canvas;
+          const rect = canvas.getBoundingClientRect();
+          mouseNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+          mouseNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+          const threeCam = cameraEl.getObject3D('camera');
+          raycaster.setFromCamera(mouseNDC, threeCam);
+          return threeCam;
+        }
+
+        function setupMouseDragInteraction() {
+          const canvas = sceneEl.canvas;
+
+          canvas.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || !pandaRobot) return;
+            const threeCam = getMouseRay(e.clientX, e.clientY);
+            const targetMesh = targetSphereEl.getObject3D('mesh');
+            if (!targetMesh) return;
+
+            const hits = raycaster.intersectObject(targetMesh, true);
+            if (hits.length > 0) {
+              // 목표 구를 잡았으면 IK 모드로 자동 전환하고 카메라 회전 일시 잠금
+              if (controlMode !== 'ik') setMode('ik');
+              isDragging = true;
+              lastMouseY = e.clientY;
+              cameraEl.setAttribute('look-controls', 'enabled', false);
+              document.body.classList.add('dragging-target');
+              setTargetHighlight(true);
+
+              // 카메라가 바라보는 방향에 수직이고 목표 구 중심을 지나는 드래그 평면 생성
+              threeCam.getWorldDirection(camForward);
+              targetSphereEl.object3D.getWorldPosition(tempWorldA);
+              dragPlane.setFromNormalAndCoplanarPoint(camForward, tempWorldA);
+
+              // 잡은 지점과 구 중심의 차이(Grab Offset) 저장 -> 클릭 순간 구가 튀는 현상 방지
+              if (raycaster.ray.intersectPlane(dragPlane, planeHit)) {
+                grabOffset.subVectors(tempWorldA, planeHit);
+              } else {
+                grabOffset.set(0, 0, 0);
+              }
+
+              canvas.setPointerCapture(e.pointerId);
+              e.stopPropagation();
+            }
+          });
+
+          canvas.addEventListener('pointermove', (e) => {
+            if (!pandaRobot) return;
+            const threeCam = getMouseRay(e.clientX, e.clientY);
+
+            if (isDragging) {
+              if (e.shiftKey) {
+                // Shift + 상하 드래그: 카메라 앞/뒤(깊이) 방향으로 목표 구 이동
+                const dy = e.clientY - lastMouseY;
+                threeCam.getWorldDirection(camForward);
+                targetSphereEl.object3D.position.addScaledVector(camForward, -dy * 0.004);
+                // 깊이 이동 후 드래그 평면도 새 위치로 갱신
+                targetSphereEl.object3D.getWorldPosition(tempWorldA);
+                dragPlane.setFromNormalAndCoplanarPoint(camForward, tempWorldA);
+              } else if (raycaster.ray.intersectPlane(dragPlane, planeHit)) {
+                targetSphereEl.object3D.position.copy(planeHit).add(grabOffset);
+              }
+              lastMouseY = e.clientY;
+              // 테이블 바닥(y=0.78m) 아래로 너무 내려가지 않도록 안전 하한 적용
+              if (targetSphereEl.object3D.position.y < 0.78) {
+                targetSphereEl.object3D.position.y = 0.78;
+              }
+              return;
+            }
+
+            // 드래그 중이 아닐 때 목표 구 위 호버 피드백
+            const targetMesh = targetSphereEl.getObject3D('mesh');
+            if (!targetMesh) return;
+            const hits = raycaster.intersectObject(targetMesh, true);
+            const hovered = hits.length > 0;
+            if (hovered !== isHoveringTarget) {
+              isHoveringTarget = hovered;
+              document.body.classList.toggle('hover-target', hovered);
+              setTargetHighlight(hovered);
+            }
+          });
+
+          function endDrag(e) {
+            if (!isDragging) return;
+            isDragging = false;
+            cameraEl.setAttribute('look-controls', 'enabled', true);
+            document.body.classList.remove('dragging-target');
+            setTargetHighlight(isHoveringTarget);
+            if (e && canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) {
+              canvas.releasePointerCapture(e.pointerId);
+            }
+          }
+
+          canvas.addEventListener('pointerup', endDrag);
+          canvas.addEventListener('pointercancel', endDrag);
+
+          // 마우스 휠로 목표 구의 앞/뒤 깊이 조절 (드래그 중이거나 구 위에 커서가 있을 때)
+          canvas.addEventListener(
+            'wheel',
+            (e) => {
+              if (!pandaRobot || (!isDragging && !isHoveringTarget)) return;
+              e.preventDefault();
+              const threeCam = cameraEl.getObject3D('camera');
+              threeCam.getWorldDirection(camForward);
+              // 휠 위로 굴리면 멀어지고, 아래로 당기면 가까워지도록 이동
+              const delta = -Math.sign(e.deltaY) * 0.04;
+              targetSphereEl.object3D.position.addScaledVector(camForward, delta);
+              if (targetSphereEl.object3D.position.y < 0.78) {
+                targetSphereEl.object3D.position.y = 0.78;
+              }
+              if (isDragging) {
+                targetSphereEl.object3D.getWorldPosition(tempWorldA);
+                dragPlane.setFromNormalAndCoplanarPoint(camForward, tempWorldA);
+              }
+            },
+            { passive: false }
+          );
+        }
+
+        // PC 노트북 트랙패드용 깊이 키보드 조작 (Q: 멀리 밀기, E: 가까이 당기기)
+        window.addEventListener('keydown', (e) => {
+          const k = e.key.toLowerCase();
+          if (k === 'q' || k === 'e') pressedKeys.add(k);
+        });
+        window.addEventListener('keyup', (e) => {
+          const k = e.key.toLowerCase();
+          pressedKeys.delete(k);
+        });
+
+        // VR 진입 / 종료 시 카메라 리그 자동 정렬 (기울어짐 방지 & 손 닿는 거리 배치)
+        sceneEl.addEventListener('enter-vr', () => {
+          isInVR = true;
+          cameraRigEl.setAttribute('position', VR_RIG_POS);
+          cameraRigEl.setAttribute('rotation', VR_RIG_ROT);
+          cameraEl.setAttribute('look-controls', 'enabled', false);
+        });
+
+        sceneEl.addEventListener('exit-vr', () => {
+          isInVR = false;
+          cameraRigEl.setAttribute('position', PC_RIG_POS);
+          cameraRigEl.setAttribute('rotation', PC_RIG_ROT);
+          cameraEl.setAttribute('look-controls', 'enabled', true);
+        });
+
+        // 매 프레임 XR 입력, IK 업데이트 및 HUD/3D 정보판 갱신 루프
+        function startUpdateLoop() {
+          let lastTime = performance.now();
+          let vrTextCounter = 0;
+
+          function tick(now) {
+            requestAnimationFrame(tick);
+            if (!pandaRobot) return;
+
+            const dtSec = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            // 1. PC Q/E 키로 목표 구 앞/뒤(깊이) 이동
+            if (!isInVR && (pressedKeys.has('q') || pressedKeys.has('e'))) {
+              if (controlMode !== 'ik') setMode('ik');
+              const threeCam = cameraEl.getObject3D('camera');
+              if (threeCam) {
+                threeCam.getWorldDirection(camForward);
+                const dirSign = (pressedKeys.has('q') ? 1 : 0) - (pressedKeys.has('e') ? 1 : 0);
+                targetSphereEl.object3D.position.addScaledVector(camForward, dirSign * 0.65 * dtSec);
+                if (targetSphereEl.object3D.position.y < 0.78) {
+                  targetSphereEl.object3D.position.y = 0.78;
+                }
+                if (isDragging) {
+                  targetSphereEl.object3D.getWorldPosition(tempWorldA);
+                  dragPlane.setFromNormalAndCoplanarPoint(camForward, tempWorldA);
+                }
+              }
+            }
+
+            // 2. WebXR 컨트롤러 잡기(Direct/Remote Grab) 업데이트
+            let xrStatus = { grabbing: false, hovering: false, grabType: 'none', scale: 1.0 };
+            if (xrGrabController) {
+              xrStatus = xrGrabController.update(dtSec);
+              if (isInVR) {
+                setTargetHighlight(xrStatus.grabbing || xrStatus.hovering);
+              }
+            }
+
+            // 3. IK 풀이
+            targetSphereEl.object3D.getWorldPosition(tempWorldA);
+            if (controlMode === 'ik') {
+              PandaIK.solvePositionIK(pandaRobot, tempWorldA, {
+                maxIterations: 14,
+                tolerance: 0.0005,
+                damping: 0.08
+              });
+              updateJointSliderUI();
+            }
+
+            // 4. 실제 EE World 위치 읽고 초록 마커 및 오차 선 갱신
+            pandaRobot.getEEWorldPosition(tempWorldB);
+            eeMarkerEl.object3D.position.copy(tempWorldB);
+
+            if (errorLinePositions) {
+              errorLinePositions[0] = tempWorldA.x;
+              errorLinePositions[1] = tempWorldA.y;
+              errorLinePositions[2] = tempWorldA.z;
+              errorLinePositions[3] = tempWorldB.x;
+              errorLinePositions[4] = tempWorldB.y;
+              errorLinePositions[5] = tempWorldB.z;
+              errorLine.geometry.attributes.position.needsUpdate = true;
+            }
+
+            // 5. Base 좌표계 기준 Target/EE 및 오차 계산 (PC HUD + VR 3D 보드)
+            pandaRobot.worldToBase(tempWorldA, tempBaseA);
+            pandaRobot.worldToBase(tempWorldB, tempBaseB);
+            const errMm = tempWorldA.distanceTo(tempWorldB) * 1000;
+
+            outTarget.textContent = fmtVec(tempBaseA);
+            outEE.textContent = fmtVec(tempBaseB);
+            outErr.textContent = `${errMm.toFixed(1)} mm`;
+
+            if (errMm < 5.0) {
+              outErr.className = 'err-ok';
+              outReach.textContent = controlMode === 'ik' ? '도달 완료 (추종 중)' : 'FK 수동 모드';
+            } else {
+              outErr.className = 'err-warn';
+              outReach.textContent = controlMode === 'ik' ? '작업 공간 외 / 근접 추종' : 'FK 수동 모드';
+            }
+
+            // VR 3D 텍스트는 5프레임마다 갱신해 GPU 부하 절감 (A-Frame 기본 폰트는 영문/숫자 표시)
+            vrTextCounter++;
+            if (vrPanelTextEl && vrTextCounter % 5 === 0) {
+              const grabLabel =
+                xrStatus.grabType === 'direct'
+                  ? 'DIRECT (Grip)'
+                  : xrStatus.grabType === 'remote'
+                  ? 'REMOTE (Trigger)'
+                  : 'IDLE';
+              const reachLabel = errMm < 5.0 ? 'OK' : 'OUT OF REACH';
+              const textVal = [
+                'Franka Panda 7-DOF WebXR IK',
+                `Grab: ${grabLabel}  Scale: ${xrStatus.scale.toFixed(1)}x`,
+                `Target: ${fmtVec(tempBaseA)}`,
+                `EE    : ${fmtVec(tempBaseB)}`,
+                `Error : ${errMm.toFixed(1)} mm (${reachLabel})`,
+                'Grip=Direct | Trigger+Stick=Remote',
+                'A/X=Reset   | B/Y=Scale 1.0x/0.5x'
+              ].join('\n');
+              vrPanelTextEl.setAttribute('value', textVal);
+            }
+          }
+          requestAnimationFrame(tick);
+        }
+
+        function resetToHome() {
+          if (!pandaRobot) return;
+          pandaRobot.setJointAngles(pandaRobot.homeAngles);
+          updateJointSliderUI();
+          syncTargetToEE();
+        }
+
+        // 버튼 이벤트 연결
+        btnModeIK.addEventListener('click', () => setMode('ik'));
+        btnModeFK.addEventListener('click', () => setMode('fk'));
+        btnReset.addEventListener('click', resetToHome);
+        btnSyncTarget.addEventListener('click', () => syncTargetToEE());
+
+        // 씬 로드 완료 후 Panda URDF 로딩 시작
+        async function init() {
+          // 목표 구와 실제 EE를 잇는 얇은 오차 선 생성
+          const lineGeom = new THREE.BufferGeometry();
+          errorLinePositions = new Float32Array(6);
+          lineGeom.setAttribute('position', new THREE.BufferAttribute(errorLinePositions, 3));
+          const lineMat = new THREE.LineBasicMaterial({ color: 0xfacc15 });
+          errorLine = new THREE.Line(lineGeom, lineMat);
+          sceneEl.object3D.add(errorLine);
+
+          try {
+            pandaRobot = await PandaURDF.loadPandaURDF(
+              'assets/panda/panda.urdf',
+              'assets/panda/',
+              (done, total) => {
+                statusBadge.textContent = `Panda 메쉬 로딩 중 (${done}/${total})...`;
+                if (vrPanelTextEl) {
+                  vrPanelTextEl.setAttribute(
+                    'value',
+                    `Franka Panda 7-DOF WebXR IK\nLoading meshes: ${done} / ${total}...`
+                  );
+                }
+              }
+            );
+            pandaMountEl.object3D.add(pandaRobot.root);
+            // 초기 목표 구를 Home 자세의 EE 위치에 정확히 맞춤
+            syncTargetToEE();
+            buildJointSliders(pandaRobot);
+            setupMouseDragInteraction();
+
+            // Quest 2 양손 컨트롤러 인터랙션 연결
+            xrGrabController = XRGrab.createXRGrabController({
+              targetEl: targetSphereEl,
+              leftHandEl,
+              rightHandEl,
+              onReset: resetToHome,
+              onModeChange: (m) => setMode(m)
+            });
+
+            startUpdateLoop();
+
+            statusBadge.textContent = 'Panda URDF + 7-DOF IK + WebXR 준비 완료';
+            statusBadge.classList.add('ready');
+          } catch (err) {
+            console.error(err);
+            statusBadge.textContent = `로딩 오류: ${err.message}`;
+            if (vrPanelTextEl) {
+              vrPanelTextEl.setAttribute(
+                'value',
+                `Franka Panda 7-DOF WebXR IK\nLOAD ERROR:\n${err.message}`
+              );
+            }
+          }
+        }
+
+        if (sceneEl.hasLoaded) {
+          init();
+        } else {
+          sceneEl.addEventListener('loaded', init);
+        }
+      })();
+    </script>
+  </body>
+</html>

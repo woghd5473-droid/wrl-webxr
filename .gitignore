@@ -1,0 +1,9 @@
+# 개인정보(학번·실명)가 포함된 제출용 계획서 파일 제외
+docs/*.pdf
+docs/project_plan.html
+
+# OS / 에디터 임시 파일
+.DS_Store
+Thumbs.db
+*.log
+__pycache__/

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WRL · 2-DOF 로봇 팔 | Forward Kinematics</title>
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+  <link rel="stylesheet" href="fk.css">
+  <script defer src="fk.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2.7" aria-hidden="true">
+        <path d="M3 30h19M12 26l8-17m4-1 6 7-3 4" stroke-linejoin="round"/>
+        <circle cx="11" cy="24" r="4" fill="white"/><circle cx="21" cy="7" r="4" fill="white"/>
+      </svg>
+      <strong>WRL</strong><span>WebXR Robot Manipulation</span><b>STEP 02-A</b>
+    </header>
+    <h1>2-DOF 로봇 팔 <span>Forward Kinematics</span></h1>
+    <div class="lab">
+      <figure aria-label="로봇 팔 정면도">
+        <div class="plot">
+          <!-- 카메라에서 5 m 떨어진 평면을 가로세로 5 m 범위로 본다. -->
+          <svg class="grid" viewBox="0 0 500 500" aria-hidden="true">
+            <defs>
+              <pattern id="minor" width="25" height="25" patternUnits="userSpaceOnUse">
+                <path d="M0 25V0H25" fill="none" stroke="#27354b"/>
+              </pattern>
+              <pattern id="major" x="50" y="50" width="100" height="100" patternUnits="userSpaceOnUse">
+                <path d="M0 100V0H100" fill="none" stroke="#42516a"/>
+              </pattern>
+            </defs>
+            <rect width="500" height="500" fill="url(#minor)"/>
+            <rect width="500" height="500" fill="url(#major)"/>
+            <circle cx="250" cy="250" r="200" fill="none" stroke="#61738d" stroke-dasharray="4 5"/>
+            <path d="M0 250H470l-6-4m6 4-6 4M250 500V30l-4 6m4-6 4 6" stroke="#8192ac" fill="none"/>
+            <g fill="#b8c6d9" font-family="Consolas,monospace" font-size="13" text-anchor="middle">
+              <text x="485" y="254">+X</text><text x="250" y="20">+Y</text>
+              <text x="50" y="270">−2</text><text x="150" y="270">−1</text>
+              <text x="350" y="270">1</text><text x="450" y="270">2</text>
+              <text x="232" y="55">2</text><text x="232" y="155">1</text>
+              <text x="232" y="355">−1</text><text x="232" y="455">−2</text>
+            </g>
+          </svg>
+          <a-scene embedded renderer="alpha: true; antialias: true" xr-mode-ui="enabled: false"
+                   loading-screen="enabled: false" device-orientation-permission-ui="enabled: false">
+            <a-entity camera="fov: 53.130102" position="0 0 3"></a-entity>
+            <a-light type="ambient" intensity="0.64"></a-light>
+            <a-light type="directional" position="-2 4 5" intensity="1.1"></a-light>
+
+            <!-- ① 어깨가 회전하면 아래의 모든 자식이 함께 회전한다. -->
+            <a-entity id="joint1" position="0 0 -2">
+              <a-cylinder position="0 0.5 0" height="1" radius="0.073" color="#308bff"></a-cylinder>
+              <a-cylinder rotation="90 0 0" height="0.19" radius="0.14" color="#426aa4"></a-cylinder>
+              <a-cylinder rotation="90 0 0" height="0.21" radius="0.083" color="#f1f6ff"></a-cylinder>
+
+              <!-- ② 팔꿈치와 위팔 원통은 모두 어깨의 자식이다. -->
+              <a-entity id="joint2" position="0 1 0">
+                <a-cylinder position="0 0.5 0" height="1" radius="0.058" color="#ff982e"></a-cylinder>
+                <a-cylinder rotation="90 0 0" height="0.17" radius="0.105" color="#d6e1ef"></a-cylinder>
+                <a-cylinder rotation="90 0 0" height="0.19" radius="0.055" color="#263d59"></a-cylinder>
+                <!-- ③ EE는 팔꿈치 좌표계에서 항상 +Y 방향 1 m 지점이다. -->
+                <!-- 팔을 완전히 접었을 때도 어깨 위에 EE 표시가 보이게 그린다. -->
+                <a-sphere id="ee" position="0 1 0" radius="0.09" color="#ff4055"
+                          material="depthTest: false; transparent: true"></a-sphere>
+                <a-ring position="0 1 0" radius-inner="0.118" radius-outer="0.132"
+                        material="shader: flat; color: #ff6478; depthTest: false; transparent: true"></a-ring>
+              </a-entity>
+            </a-entity>
+          </a-scene>
+          <span class="view">XY 정면</span><span class="depth">Z = −2 m</span>
+          <span id="marker" hidden>EE</span>
+          <p id="loading" role="status">3D 장면을 준비하고 있어요.</p>
+        </div>
+        <figcaption>
+          <span class="upper">위팔 1 m</span><span class="lower">아래팔 1 m</span><span class="tip">손끝 EE</span>
+        </figcaption>
+      </figure>
+
+      <section aria-label="관절 조작과 FK 검증">
+        <fieldset disabled>
+          <legend>관절각</legend>
+          <label for="q1">어깨 <small>θ₁</small><output id="v1" for="q1">30°</output></label>
+          <input id="q1" type="range" min="-180" max="180" value="30">
+          <label for="q2">팔꿈치 <small>θ₂</small><output id="v2" for="q2">45°</output></label>
+          <input id="q2" type="range" min="-180" max="180" value="45">
+          <div class="presets" role="group" aria-label="예제 자세 · 어깨와 팔꿈치 각도">
+            <button data-pose="0,0">0° / 0°</button>
+            <button data-pose="90,0">90° / 0°</button>
+            <button data-pose="90,90">90° / 90°</button>
+            <button data-pose="30,45">30° / 45°</button>
+          </div>
+        </fieldset>
+        <div class="readout">
+          <div class="sum">아래팔의 World 회전각 <strong id="angle">—</strong></div>
+          <div class="sum">팔꿈치의 World 위치 <strong id="elbowPosition">—</strong></div>
+        </div>
+        <h2>EE World Position <small>단위 m</small></h2>
+        <table aria-label="EE 월드 좌표 비교">
+          <thead><tr><th scope="col">측정 방식</th><th>X</th><th>Y</th><th>Z</th></tr></thead>
+          <tbody>
+            <tr id="actual"><th scope="row">Three.js</th><td>—</td><td>—</td><td>—</td></tr>
+            <tr id="expected"><th scope="row">삼각함수 FK</th><td>—</td><td>—</td><td>—</td></tr>
+          </tbody>
+        </table>
+        <div class="check" role="status"><b id="result">검증 대기</b><span id="error"></span></div>
+        <details>
+          <summary>좌표는 어떻게 계산하나요?</summary>
+          <p>두 링크는 0°에서 위쪽(+Y)을 향해요. 두 관절 모두 +Z축을 중심으로 돌기 때문에 아래팔의 회전각은 θ₁ + θ₂예요.</p>
+          <code>x = −sin θ₁ − sin(θ₁ + θ₂)<br>y = cos θ₁ + cos(θ₁ + θ₂)<br>z = −2</code>
+          <p>Three.js의 <code>getWorldPosition()</code>으로 읽은 손끝과 위 식으로 계산한 점의 거리가 0.001 mm 이하면 일치로 표시해요.</p>
+        </details>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

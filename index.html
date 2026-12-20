@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WRL WebXR Robot Manipulation & IK</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #0f172a;
+        color: #f8fafc;
+        font-family: 'Malgun Gothic', sans-serif;
+        padding: 20px;
+        box-sizing: border-box;
+      }
+      .card {
+        width: 100%;
+        max-width: 520px;
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 14px;
+        padding: 28px 24px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+      }
+      h1 {
+        margin: 0 0 8px 0;
+        font-size: 20px;
+        color: #93c5fd;
+      }
+      p {
+        margin: 0 0 20px 0;
+        color: #cbd5e1;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      .link-btn {
+        display: block;
+        text-decoration: none;
+        padding: 15px 18px;
+        margin-bottom: 12px;
+        border-radius: 10px;
+        font-weight: 700;
+        font-size: 15px;
+        transition: transform 0.1s ease, background 0.15s ease;
+      }
+      .link-btn.primary {
+        background: #2563eb;
+        color: #ffffff;
+      }
+      .link-btn.primary:hover {
+        background: #1d4ed8;
+      }
+      .link-btn.secondary {
+        background: #334155;
+        color: #e2e8f0;
+        font-size: 14px;
+      }
+      .link-btn.secondary:hover {
+        background: #475569;
+      }
+      .desc {
+        display: block;
+        font-weight: 400;
+        font-size: 12px;
+        opacity: 0.85;
+        margin-top: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>WRL WebXR Robot Manipulation &amp; IK</h1>
+      <p>Meta Quest 2 / PC 브라우저에서 실행할 단계를 선택하세요.</p>
+
+      <a class="link-btn primary" href="panda_ik.html">
+        Franka Emika Panda (7-DOF) WebXR IK 데모
+        <span class="desc">URDF 로딩 + 7-DOF Position IK + Quest 2 Direct/Remote Grab</span>
+      </a>
+
+      <a class="link-btn secondary" href="step2_fk.html">
+        Step 2-A: 2-DOF 로봇 팔 FK 검증
+        <span class="desc">관절각 슬라이더, World Position vs 삼각함수 FK 오차 확인</span>
+      </a>
+
+      <a class="link-btn secondary" href="step1_hello.html">
+        Step 1: 기본 A-Frame 3D 장면
+        <span class="desc">초기 환경 및 VR 진입 확인용 기본 씬</span>
+      </a>
+    </div>
+  </body>
+</html>
