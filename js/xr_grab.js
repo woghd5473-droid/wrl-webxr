@@ -50,6 +50,11 @@
 
     const hands = [leftHandEl, rightHandEl].filter(Boolean);
     const rayLines = new Map();
+    // Gamepad 직접 폴링용 이전 프레임 버튼 상태 저장 (이벤트 누락 방지 이중 안전장치)
+    const prevBtnState = new Map();
+    hands.forEach((h) => {
+      prevBtnState.set(h, { trigger: false, grip: false, ax: false, by: false });
+    });
 
     // 각 컨트롤러 앞쪽으로 뻗는 얇은 조준 레이저 선 생성 (원거리 선택 시각화)
     hands.forEach((handEl) => {
@@ -140,6 +145,16 @@
       notifyState();
     }
 
+    function toggleScale() {
+      state.scale = state.scale === 1.0 ? 0.5 : 1.0;
+      // 배율 전환 시 현재 손·목표 위치를 새 기준으로 재설정해 튐 방지
+      if (state.activeHand && state.grabType === 'direct') {
+        getHandRay(state.activeHand, state.grabStartHandPos, _rayDir);
+        targetEl.object3D.getWorldPosition(state.grabStartTargetPos);
+      }
+      notifyState();
+    }
+
     // 각 컨트롤러 버튼 이벤트 바인딩 (A-Frame 이벤트 + WebXR 표준 이벤트 이중 지원)
     hands.forEach((handEl) => {
       // 중지 그립(Grip) -> 직접 잡기 (Direct Grab)
@@ -161,7 +176,6 @@
       // 엄지 조이스틱 -> Remote Grab 중 앞/뒤 깊이 조절
       handEl.addEventListener('thumbstickmoved', (evt) => {
         if (state.activeHand === handEl && state.grabType === 'remote') {
-          // WebXR / A-Frame에서 조이스틱 위로 밀면 y < 0 (앞으로 멀어지게 -y 적용)
           const y = evt.detail && typeof evt.detail.y === 'number' ? evt.detail.y : 0;
           state.stickY = Math.abs(y) > 0.12 ? y : 0;
         }
@@ -172,18 +186,47 @@
       handEl.addEventListener('xbuttondown', () => onReset && onReset());
 
       // B / Y 버튼 -> Scaled Manipulation 배율 토글 (1.0x <-> 0.5x 정밀 조작)
-      const toggleScale = () => {
-        state.scale = state.scale === 1.0 ? 0.5 : 1.0;
-        // 배율 전환 시 현재 손·목표 위치를 새 기준으로 재설정해 튐 방지
-        if (state.activeHand && state.grabType === 'direct') {
-          getHandRay(state.activeHand, state.grabStartHandPos, _rayDir);
-          targetEl.object3D.getWorldPosition(state.grabStartTargetPos);
-        }
-        notifyState();
-      };
       handEl.addEventListener('bbuttondown', toggleScale);
       handEl.addEventListener('ybuttondown', toggleScale);
     });
+
+    /**
+     * WebXR Gamepad(xr-standard) 직접 폴링:
+     * buttons[0]=Trigger, buttons[1]=Grip, buttons[4]=A/X, buttons[5]=B/Y, axes[3]=Thumbstick Y
+     */
+    function pollGamepads() {
+      hands.forEach((handEl) => {
+        const tc = handEl.components && handEl.components['tracked-controls'];
+        const controller = tc && tc.controller;
+        const gp = controller && controller.gamepad;
+        if (!gp || !gp.buttons) return;
+
+        const prev = prevBtnState.get(handEl);
+        const trigNow = !!(gp.buttons[0] && (gp.buttons[0].pressed || gp.buttons[0].value > 0.5));
+        const gripNow = !!(gp.buttons[1] && (gp.buttons[1].pressed || gp.buttons[1].value > 0.5));
+        const axNow = !!(gp.buttons[4] && gp.buttons[4].pressed);
+        const byNow = !!(gp.buttons[5] && gp.buttons[5].pressed);
+
+        if (gripNow && !prev.grip && state.grabType === 'none') startDirectGrab(handEl);
+        if (!gripNow && prev.grip && state.activeHand === handEl && state.grabType === 'direct') stopGrab(handEl, 'direct');
+
+        if (trigNow && !prev.trigger && state.grabType === 'none') startRemoteGrab(handEl);
+        if (!trigNow && prev.trigger && state.activeHand === handEl && state.grabType === 'remote') stopGrab(handEl, 'remote');
+
+        if (axNow && !prev.ax && onReset) onReset();
+        if (byNow && !prev.by) toggleScale();
+
+        if (state.activeHand === handEl && state.grabType === 'remote' && gp.axes && gp.axes.length >= 4) {
+          const y = gp.axes[3];
+          state.stickY = Math.abs(y) > 0.12 ? y : 0;
+        }
+
+        prev.trigger = trigNow;
+        prev.grip = gripNow;
+        prev.ax = axNow;
+        prev.by = byNow;
+      });
+    }
 
     /**
      * 매 프레임 호출하여 컨트롤러 움직임을 Target Sphere 위치에 반영
@@ -191,6 +234,7 @@
      * @returns {{ grabbing: boolean, hovering: boolean, grabType: string, scale: number }}
      */
     function update(dtSec) {
+      pollGamepads();
       targetEl.object3D.getWorldPosition(_targetPos);
 
       // 1. 잡고 있는 상태라면 목표 구 위치 갱신
