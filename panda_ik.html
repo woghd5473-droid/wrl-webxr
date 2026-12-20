@@ -9,6 +9,17 @@
     <script src="js/panda_urdf.js"></script>
     <script src="js/panda_ik.js"></script>
     <script src="js/xr_grab.js"></script>
+    <script>
+      // WebXR immersive-vr 세션에서는 window.requestAnimationFrame이 정지되므로
+      // 반드시 A-Frame 컴포넌트의 tick(XRSession.requestAnimationFrame)으로 매 프레임 루프를 실행해야 함
+      AFRAME.registerComponent('panda-ik-loop', {
+        tick: function (time, timeDelta) {
+          if (window.__pandaTickFn) {
+            window.__pandaTickFn(timeDelta);
+          }
+        }
+      });
+    </script>
     <style>
       body {
         margin: 0;
@@ -207,8 +218,8 @@
       </div>
     </div>
 
-    <!-- A-Frame 3D / WebXR 장면 -->
-    <a-scene background="color: #dbe4ee" renderer="antialias: true; colorManagement: true">
+    <!-- A-Frame 3D / WebXR 장면 (panda-ik-loop 컴포넌트의 tick()이 PC와 VR 세션 모두에서 실행됨) -->
+    <a-scene panda-ik-loop background="color: #dbe4ee" renderer="antialias: true; colorManagement: true">
       <!-- 조명 -->
       <a-light type="ambient" color="#ffffff" intensity="0.65"></a-light>
       <a-light type="directional" color="#ffffff" intensity="0.85" position="2 4 3"></a-light>
@@ -218,12 +229,12 @@
       <a-entity id="camera-rig" position="0.55 1.35 0.15" rotation="-16 20 0">
         <a-camera id="main-camera" position="0 0 0" look-controls="enabled: true" wasd-controls="acceleration: 18"></a-camera>
 
-        <!-- Meta Quest 2 왼손 / 오른손 컨트롤러 (WebXR 추적 + 3D 모델 + 버튼 이벤트) -->
-        <a-entity id="left-hand" oculus-touch-controls="hand: left; model: true">
-          <a-sphere radius="0.015" color="#38bdf8" opacity="0.8" transparent="true"></a-sphere>
+        <!-- Meta Quest 2 왼손 / 오른손 컨트롤러 (A-Frame 1.6.0 공식 meta-touch-controls) -->
+        <a-entity id="left-hand" meta-touch-controls="hand: left; model: true">
+          <a-sphere radius="0.015" color="#38bdf8" opacity="0.85" transparent="true"></a-sphere>
         </a-entity>
-        <a-entity id="right-hand" oculus-touch-controls="hand: right; model: true">
-          <a-sphere radius="0.015" color="#f97316" opacity="0.8" transparent="true"></a-sphere>
+        <a-entity id="right-hand" meta-touch-controls="hand: right; model: true">
+          <a-sphere radius="0.015" color="#f97316" opacity="0.85" transparent="true"></a-sphere>
         </a-entity>
       </a-entity>
 
@@ -309,7 +320,7 @@
         // PC / VR 카메라 리그 프리셋 (VR 진입 시 바닥 높이 y=0, 수평 정렬로 멀미 방지 및 팔 닿는 거리 확보)
         const PC_RIG_POS = { x: 0.55, y: 1.35, z: 0.15 };
         const PC_RIG_ROT = { x: -16, y: 20, z: 0 };
-        const VR_RIG_POS = { x: 0.0, y: 0.0, z: -0.35 };
+        const VR_RIG_POS = { x: 0.0, y: 0.0, z: -0.25 };
         const VR_RIG_ROT = { x: 0, y: 0, z: 0 };
 
         // Target <-> EE 오차 시각화 선
@@ -561,17 +572,14 @@
           cameraEl.setAttribute('look-controls', 'enabled', true);
         });
 
-        // 매 프레임 XR 입력, IK 업데이트 및 HUD/3D 정보판 갱신 루프
+        // 매 프레임 XR 입력, IK 업데이트 및 HUD/3D 정보판 갱신 (A-Frame tick으로 실행 -> PC & VR 모두 정상 동작)
         function startUpdateLoop() {
-          let lastTime = performance.now();
           let vrTextCounter = 0;
 
-          function tick(now) {
-            requestAnimationFrame(tick);
+          window.__pandaTickFn = function (timeDelta) {
             if (!pandaRobot) return;
 
-            const dtSec = Math.min(0.05, (now - lastTime) / 1000);
-            lastTime = now;
+            const dtSec = Math.min(0.05, Math.max(0.001, (timeDelta || 16) / 1000));
 
             // 1. PC Q/E 키로 목표 구 앞/뒤(깊이) 이동
             if (!isInVR && (pressedKeys.has('q') || pressedKeys.has('e'))) {
@@ -650,6 +658,8 @@
                   ? 'DIRECT (Grip)'
                   : xrStatus.grabType === 'remote'
                   ? 'REMOTE (Trigger)'
+                  : xrStatus.hovering
+                  ? 'HOVER (Ready)'
                   : 'IDLE';
               const reachLabel = errMm < 5.0 ? 'OK' : 'OUT OF REACH';
               const textVal = [
@@ -663,8 +673,7 @@
               ].join('\n');
               vrPanelTextEl.setAttribute('value', textVal);
             }
-          }
-          requestAnimationFrame(tick);
+          };
         }
 
         function resetToHome() {

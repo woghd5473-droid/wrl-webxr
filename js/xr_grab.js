@@ -8,8 +8,8 @@
 (function (global) {
   'use strict';
 
-  const DIRECT_GRAB_RADIUS = 0.20; // 직접 잡기 인식 반경 (m)
-  const REMOTE_HIT_RADIUS = 0.095; // 원거리 레이저 히트 반경 (m, 구 반지름 0.055보다 여유 확보)
+  const DIRECT_GRAB_RADIUS = 0.25; // 직접 잡기 인식 반경 (m)
+  const REMOTE_HIT_RADIUS = 0.12;  // 원거리 레이저 히트 반경 (m, 조준 여유 확보)
   const MIN_RAY_DIST = 0.25;       // 원거리 레이 최소 깊이 (m)
   const MAX_RAY_DIST = 2.50;       // 원거리 레이 최대 깊이 (m)
   const DEPTH_SPEED = 0.9;         // 조이스틱 깊이 조절 속도 (m/s)
@@ -140,15 +140,23 @@
       notifyState();
     }
 
-    // 각 컨트롤러 버튼 이벤트 바인딩
+    // 각 컨트롤러 버튼 이벤트 바인딩 (A-Frame 이벤트 + WebXR 표준 이벤트 이중 지원)
     hands.forEach((handEl) => {
       // 중지 그립(Grip) -> 직접 잡기 (Direct Grab)
-      handEl.addEventListener('gripdown', () => startDirectGrab(handEl));
-      handEl.addEventListener('gripup', () => stopGrab(handEl, 'direct'));
+      const onGripDown = () => startDirectGrab(handEl);
+      const onGripUp = () => stopGrab(handEl, 'direct');
+      handEl.addEventListener('gripdown', onGripDown);
+      handEl.addEventListener('gripup', onGripUp);
+      handEl.addEventListener('squeezestart', onGripDown);
+      handEl.addEventListener('squeezeend', onGripUp);
 
       // 검지 트리거(Trigger) -> 원거리 잡기 (Remote Grab)
-      handEl.addEventListener('triggerdown', () => startRemoteGrab(handEl));
-      handEl.addEventListener('triggerup', () => stopGrab(handEl, 'remote'));
+      const onTriggerDown = () => startRemoteGrab(handEl);
+      const onTriggerUp = () => stopGrab(handEl, 'remote');
+      handEl.addEventListener('triggerdown', onTriggerDown);
+      handEl.addEventListener('triggerup', onTriggerUp);
+      handEl.addEventListener('selectstart', onTriggerDown);
+      handEl.addEventListener('selectend', onTriggerUp);
 
       // 엄지 조이스틱 -> Remote Grab 중 앞/뒤 깊이 조절
       handEl.addEventListener('thumbstickmoved', (evt) => {

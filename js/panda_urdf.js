@@ -128,10 +128,10 @@
     const visualSpecs = [];
     const uniqueMeshUrls = new Set();
 
-    // URL에 ?hq=1 이 없으면 Quest 2 고속 로딩·고프레임을 위해 URDF의 경량 <collision> 메쉬(총 427KB) 우선 사용
-    const useHighQuality = window.location.search.includes('hq=1');
-    const primaryTag = useHighQuality ? 'visual' : 'collision';
-    const fallbackTag = useHighQuality ? 'collision' : 'visual';
+    // 기본은 매끈한 고화질 <visual> 메쉬 사용 (GitHub Pages CDN), URL에 ?lite=1 이 있으면 경량 <collision> 메쉬 사용
+    const useLite = window.location.search.includes('lite=1');
+    const primaryTag = useLite ? 'collision' : 'visual';
+    const fallbackTag = useLite ? 'visual' : 'collision';
 
     // 1. 모든 <link> 노드 생성 및 메쉬 메타데이터 수집
     const linkEls = Array.from(xmlDoc.querySelectorAll('robot > link'));

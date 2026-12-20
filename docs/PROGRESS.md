@@ -31,7 +31,7 @@
 - [x] **계획서 작성 및 제출:** 아키텍처 구조도 정리, 2주 단위 4단계 로드맵 작성, PDF 제출 완료 (2026-11-25)
 - [x] **Step 0 — Quest 2 기기 세팅:** 초기 페어링, Wi-Fi 연결, 컨트롤러 건전지 디버깅, `aframe.io` VR 진입 체험 (2026-12-01)
 - [x] **Step 1-A — 첫 번째 PC 3D 장면:** `index.html` 작성, Python 로컬 웹 서버(`http://localhost:8000`) 실행, A-Frame Inspector(`Ctrl + Alt + I`) 확인 (2026-12-01)
-- [ ] **Step 1-B — Quest 2 VR 접속:** `ssh` + `localhost.run` HTTPS 터널 생성까지 확인했으나 Quest 2 배터리 부족으로 HMD 실제 접속은 보류 상태 (2026-12-17, 충전 후 재확인 예정)
+- [x] **Step 1-B — Quest 2 VR 접속:** GitHub Pages 영구 HTTPS 배포(`https://woghd5473-droid.github.io/wrl-webxr/`) 완료 및 Quest 2 VR 진입·Panda 모델 표시 확인 (2026-12-20)
 - [x] **Step 2-A — 단순 모델 FK 검증 (PC)** — `fk.html`에서 2-DOF 관절각 슬라이더, 팔꿈치·EE World Position, 삼각함수 FK 비교를 구현하고 PC 브라우저에서 확인 (2026-12-18)
 - [x] **Step 2-B — Panda URDF 로딩:** `assets/panda/`(공개 `panda.urdf` + 10개 `.obj` 메쉬)와 `js/panda_urdf.js`(URDF XML 파싱, Z-up→Y-up 변환, 2단 관절 계층) 구현 및 PC 브라우저 표시 확인 (2026-12-20)
 - [x] **Step 3 — 기본 IK 구현 (PC):** `js/panda_ik.js`(7-DOF Geometric Position Jacobian + Damped Least Squares + Null-space Home 보정 + URDF soft limit) 및 `panda_ik.html` PC 드래그 제어 구현·확인 (2026-12-20)
