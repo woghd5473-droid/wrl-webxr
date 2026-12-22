@@ -5,10 +5,10 @@
     <title>WRL Step 2-B & 3 — Franka Emika Panda URDF + PC 드래그 7-DOF IK</title>
     <!-- A-Frame 1.6.0 (Three.js, WebGL, WebXR 포함) -->
     <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
-    <!-- 모듈화된 Panda URDF 로더, 7-DOF IK 솔버, WebXR 컨트롤러 인터랙션 (캐시 갱신용 ?v=5) -->
-    <script src="js/panda_urdf.js?v=5"></script>
-    <script src="js/panda_ik.js?v=5"></script>
-    <script src="js/xr_grab.js?v=5"></script>
+    <!-- 모듈화된 Panda URDF 로더, 7-DOF IK 솔버, WebXR 컨트롤러 인터랙션 (캐시 갱신용 ?v=6) -->
+    <script src="js/panda_urdf.js?v=6"></script>
+    <script src="js/panda_ik.js?v=6"></script>
+    <script src="js/xr_grab.js?v=6"></script>
     <script>
       // WebXR immersive-vr 세션에서는 window.requestAnimationFrame이 정지되므로
       // 반드시 A-Frame 컴포넌트의 tick(XRSession.requestAnimationFrame)으로 매 프레임 루프를 실행해야 함
@@ -230,11 +230,11 @@
       <a-entity id="camera-rig" position="0.55 1.35 0.15" rotation="-16 20 0">
         <a-camera id="main-camera" position="0 0 0" look-controls="enabled: true" wasd-controls="acceleration: 18"></a-camera>
 
-        <!-- Meta Quest 2 왼손 / 오른손 컨트롤러 (A-Frame 1.6.0 공식 oculus-touch-controls) -->
-        <a-entity id="left-hand" oculus-touch-controls="hand: left; model: true">
+        <!-- Meta Quest 2 왼손 / 오른손 컨트롤러 (실제 컨트롤러 연결 전까지는 숨겨 PC 코앞 잔상 방지) -->
+        <a-entity id="left-hand" visible="false" oculus-touch-controls="hand: left; model: true">
           <a-sphere radius="0.015" color="#38bdf8" opacity="0.85" transparent="true"></a-sphere>
         </a-entity>
-        <a-entity id="right-hand" oculus-touch-controls="hand: right; model: true">
+        <a-entity id="right-hand" visible="false" oculus-touch-controls="hand: right; model: true">
           <a-sphere radius="0.015" color="#f97316" opacity="0.85" transparent="true"></a-sphere>
         </a-entity>
       </a-entity>
@@ -602,9 +602,27 @@
           pressedKeys.delete(k);
         });
 
-        // VR 진입 / 종료 시 카메라 리그 자동 정렬 (기울어짐 방지 & 손 닿는 거리 배치)
+        // 실제 HMD 컨트롤러 연결 시에만 컨트롤러/레이저 표시 (PC에서 눈앞에 빈 컨트롤러 공이 뜨는 현상 방지)
+        [leftHandEl, rightHandEl].forEach((handEl) => {
+          handEl.addEventListener('controllerconnected', () => {
+            handEl.setAttribute('visible', true);
+          });
+          handEl.addEventListener('controllerdisconnected', () => {
+            handEl.setAttribute('visible', false);
+          });
+        });
+
+        // VR 진입 / 종료 시 실제 HMD(WebXR isPresenting) 여부 확인 후 카메라 리그 정렬
         sceneEl.addEventListener('enter-vr', () => {
+          const isRealHMD = !!(sceneEl.renderer && sceneEl.renderer.xr && sceneEl.renderer.xr.isPresenting);
+          if (!isRealHMD) {
+            // HMD 없는 PC 전체화면 모드에서는 기존 PC 시점과 마우스 조작을 그대로 유지
+            isInVR = false;
+            return;
+          }
           isInVR = true;
+          leftHandEl.setAttribute('visible', true);
+          rightHandEl.setAttribute('visible', true);
           vrOrbitAngleDeg = 0;
           applyVROrbitRig();
           cameraEl.setAttribute('look-controls', 'enabled', false);
@@ -612,9 +630,15 @@
 
         sceneEl.addEventListener('exit-vr', () => {
           isInVR = false;
+          leftHandEl.setAttribute('visible', false);
+          rightHandEl.setAttribute('visible', false);
           cameraRigEl.setAttribute('position', PC_RIG_POS);
           cameraRigEl.setAttribute('rotation', PC_RIG_ROT);
           cameraEl.setAttribute('look-controls', 'enabled', true);
+          if (vrPanelEl) {
+            vrPanelEl.setAttribute('position', { x: -0.78, y: 1.35, z: -1.1 });
+            vrPanelEl.setAttribute('rotation', { x: 0, y: 22, z: 0 });
+          }
         });
 
         // 매 프레임 XR 입력, IK 업데이트 및 HUD/3D 정보판 갱신 (A-Frame tick으로 실행 -> PC & VR 모두 정상 동작)
@@ -706,7 +730,7 @@
                   : 'IDLE';
               const reachLabel = errMm < 5.0 ? 'OK' : 'OUT OF REACH';
               const textVal = [
-                `Franka Panda 7-DOF IK [v5] View:${vrOrbitAngleDeg}deg`,
+                `Franka Panda 7-DOF IK [v6] View:${vrOrbitAngleDeg}deg`,
                 `Grab: ${grabLabel}  Scale: ${xrStatus.scale.toFixed(1)}x`,
                 `Target: ${fmtVec(tempBaseA)}`,
                 `EE    : ${fmtVec(tempBaseB)}`,

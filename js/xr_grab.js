@@ -289,6 +289,8 @@
       let anyRemote = false;
 
       hands.forEach((handEl) => {
+        // 컨트롤러가 실제로 연결되어 visible 상태일 때만 호버/레이 판정 (PC 미연결 컨트롤러 오감지 방지)
+        if (!handEl.object3D.visible) return;
         getHandRay(handEl, _handPos, _rayDir);
         const dist = _handPos.distanceTo(_targetPos);
         const directHit = dist <= DIRECT_GRAB_RADIUS;
