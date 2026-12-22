@@ -391,6 +391,7 @@
 
         let isDragging = false;
         let isHoveringTarget = false;
+        let lastMouseX = 0;
         let lastMouseY = 0;
 
         function fmtVec(v) {
@@ -488,11 +489,27 @@
           return threeCam;
         }
 
+        // 깊이 변경(Q/E, 휠, Shift+드래그) 후 새 드래그 평면과 마우스 레이 교점 기준으로 Grab Offset을 재계산해 Snapping 방지
+        function refreshDragPlaneAndOffset() {
+          if (!isDragging) return;
+          const threeCam = getMouseRay(lastMouseX, lastMouseY);
+          if (!threeCam) return;
+          threeCam.getWorldDirection(camForward);
+          targetSphereEl.object3D.updateMatrixWorld(true);
+          targetSphereEl.object3D.getWorldPosition(tempWorldA);
+          dragPlane.setFromNormalAndCoplanarPoint(camForward, tempWorldA);
+          if (raycaster.ray.intersectPlane(dragPlane, planeHit)) {
+            grabOffset.subVectors(tempWorldA, planeHit);
+          }
+        }
+
         function setupMouseDragInteraction() {
           const canvas = sceneEl.canvas;
 
           canvas.addEventListener('pointerdown', (e) => {
             if (e.button !== 0 || !pandaRobot) return;
+            lastMouseX = e.clientX;
+            lastMouseY = e.clientY;
             const threeCam = getMouseRay(e.clientX, e.clientY);
             const targetMesh = targetSphereEl.getObject3D('mesh');
             if (!targetMesh) return;
@@ -502,22 +519,13 @@
               // 목표 구를 잡았으면 IK 모드로 자동 전환하고 카메라 회전 일시 잠금
               if (controlMode !== 'ik') setMode('ik');
               isDragging = true;
-              lastMouseY = e.clientY;
               cameraEl.setAttribute('look-controls', 'enabled', false);
               document.body.classList.add('dragging-target');
               setTargetHighlight(true);
 
-              // 카메라가 바라보는 방향에 수직이고 목표 구 중심을 지나는 드래그 평면 생성
-              threeCam.getWorldDirection(camForward);
-              targetSphereEl.object3D.getWorldPosition(tempWorldA);
-              dragPlane.setFromNormalAndCoplanarPoint(camForward, tempWorldA);
-
-              // 잡은 지점과 구 중심의 차이(Grab Offset) 저장 -> 클릭 순간 구가 튀는 현상 방지
-              if (raycaster.ray.intersectPlane(dragPlane, planeHit)) {
-                grabOffset.subVectors(tempWorldA, planeHit);
-              } else {
-                grabOffset.set(0, 0, 0);
-              }
+              // 카메라 정면 수직 드래그 평면 및 초기 Grab Offset 계산
+              grabOffset.set(0, 0, 0);
+              refreshDragPlaneAndOffset();
 
               canvas.setPointerCapture(e.pointerId);
               e.stopPropagation();
@@ -526,22 +534,23 @@
 
           canvas.addEventListener('pointermove', (e) => {
             if (!pandaRobot) return;
+            const prevMouseY = lastMouseY;
+            lastMouseX = e.clientX;
+            lastMouseY = e.clientY;
             const threeCam = getMouseRay(e.clientX, e.clientY);
 
             if (isDragging) {
               if (e.shiftKey) {
                 // Shift + 상하 드래그: 카메라 앞/뒤(깊이) 방향으로 목표 구 이동
-                const dy = e.clientY - lastMouseY;
+                const dy = e.clientY - prevMouseY;
                 threeCam.getWorldDirection(camForward);
                 targetSphereEl.object3D.position.addScaledVector(camForward, -dy * 0.004);
-                // 깊이 이동 후 드래그 평면도 새 위치로 갱신
-                targetSphereEl.object3D.getWorldPosition(tempWorldA);
-                dragPlane.setFromNormalAndCoplanarPoint(camForward, tempWorldA);
+                clampTargetPosition(targetSphereEl.object3D.position);
+                refreshDragPlaneAndOffset();
               } else if (raycaster.ray.intersectPlane(dragPlane, planeHit)) {
                 targetSphereEl.object3D.position.copy(planeHit).add(grabOffset);
+                clampTargetPosition(targetSphereEl.object3D.position);
               }
-              lastMouseY = e.clientY;
-              clampTargetPosition(targetSphereEl.object3D.position);
               return;
             }
 
@@ -577,16 +586,15 @@
             (e) => {
               if (!pandaRobot || (!isDragging && !isHoveringTarget)) return;
               e.preventDefault();
+              lastMouseX = e.clientX;
+              lastMouseY = e.clientY;
               const threeCam = cameraEl.getObject3D('camera');
               threeCam.getWorldDirection(camForward);
               // 휠 위로 굴리면 멀어지고, 아래로 당기면 가까워지도록 이동
               const delta = -Math.sign(e.deltaY) * 0.04;
               targetSphereEl.object3D.position.addScaledVector(camForward, delta);
               clampTargetPosition(targetSphereEl.object3D.position);
-              if (isDragging) {
-                targetSphereEl.object3D.getWorldPosition(tempWorldA);
-                dragPlane.setFromNormalAndCoplanarPoint(camForward, tempWorldA);
-              }
+              refreshDragPlaneAndOffset();
             },
             { passive: false }
           );
@@ -659,10 +667,7 @@
                 const dirSign = (pressedKeys.has('q') ? 1 : 0) - (pressedKeys.has('e') ? 1 : 0);
                 targetSphereEl.object3D.position.addScaledVector(camForward, dirSign * 0.65 * dtSec);
                 clampTargetPosition(targetSphereEl.object3D.position);
-                if (isDragging) {
-                  targetSphereEl.object3D.getWorldPosition(tempWorldA);
-                  dragPlane.setFromNormalAndCoplanarPoint(camForward, tempWorldA);
-                }
+                refreshDragPlaneAndOffset();
               }
             }
 
@@ -730,7 +735,7 @@
                   : 'IDLE';
               const reachLabel = errMm < 5.0 ? 'OK' : 'OUT OF REACH';
               const textVal = [
-                `Franka Panda 7-DOF IK [v6] View:${vrOrbitAngleDeg}deg`,
+                `Franka Panda 7-DOF IK [v7] View:${vrOrbitAngleDeg}deg`,
                 `Grab: ${grabLabel}  Scale: ${xrStatus.scale.toFixed(1)}x`,
                 `Target: ${fmtVec(tempBaseA)}`,
                 `EE    : ${fmtVec(tempBaseB)}`,

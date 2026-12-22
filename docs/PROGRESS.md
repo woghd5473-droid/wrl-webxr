@@ -100,6 +100,7 @@
 ### 2026-12-22 — UX 고도화 (v4 ~ v5)
 - **v4 개선:** 중지/검지 자동 전환 원버튼 Grab, 로봇 베이스 기둥 안전 반경(Keep-out Cylinder, r≥0.16m), 정지 경계 탈출 방지를 위한 로봇 중심 45° 시점 공전(`Orbit Snap Turn`) 및 3D 정보판 자동 회전 추가.
 - **v5 개선:** 원거리 잡기(Remote Grab) 시 조이스틱 깊이 조작을 제거하고, **레이저로 선택 후 Grab Offset 기반 3D 평행이동**으로 Direct Grab과 조작 방식을 통일(팔 움직임만으로 깊이 제어 + 원거리 연결선 표시). Scaled Manipulation 배율도 `1.0x / 0.5x / 2.0x` 3단계로 확장.
+- **v6~v7 버그 수정:** (v6) HMD 없는 PC 전체화면 `enter-vr` 시 `isPresenting` 구분으로 카메라 바닥 추락 및 미연결 컨트롤러 잔상 수정. (v7) PC 드래그 중 `Q/E`·휠·`Shift+드래그` 깊이 변경 시 원근 레이 교점 변화에 맞춰 `grabOffset`도 함께 재계산하도록 수정해 Snapping 제거.
 
 ### 2026-12-18 — Step 2-A · 2-DOF FK 구현 및 PC 브라우저 검증
 
