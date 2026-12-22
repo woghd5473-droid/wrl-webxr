@@ -97,6 +97,10 @@
 - **트러블슈팅 3 (VR 컨트롤러 미표시):** A-Frame 1.6.0 실제 소스 검증 결과 `meta-touch-controls` 미포함(`oculus-touch-controls` 사용 필요) 확인 → 복원 + WebXR Gamepad 직접 폴링 백업 + `?v=3` 캐시 갱신으로 해결.
 - **실기 확인 결과:** Quest 2에서 고화질 Panda 로봇의 7개 관절이 컨트롤러 조작에 따라 부드럽게 실시간 추종함을 확인. 단, 링크 간 자기 충돌(Self-Collision) 미반영으로 그리퍼가 팔 링크를 통과하는 한계 확인.
 
+### 2026-12-22 — UX 고도화 (v4 ~ v5)
+- **v4 개선:** 중지/검지 자동 전환 원버튼 Grab, 로봇 베이스 기둥 안전 반경(Keep-out Cylinder, r≥0.16m), 정지 경계 탈출 방지를 위한 로봇 중심 45° 시점 공전(`Orbit Snap Turn`) 및 3D 정보판 자동 회전 추가.
+- **v5 개선:** 원거리 잡기(Remote Grab) 시 조이스틱 깊이 조작을 제거하고, **레이저로 선택 후 Grab Offset 기반 3D 평행이동**으로 Direct Grab과 조작 방식을 통일(팔 움직임만으로 깊이 제어 + 원거리 연결선 표시). Scaled Manipulation 배율도 `1.0x / 0.5x / 2.0x` 3단계로 확장.
+
 ### 2026-12-18 — Step 2-A · 2-DOF FK 구현 및 PC 브라우저 검증
 
 - **파일** — `fk.html`에 어깨 → 팔꿈치 → EE 계층, `fk.js`에 관절 제어 및 검산, `fk.css`에 화면 스타일을 추가했다. 기존 `index.html`은 Step 1-B용으로 유지했다.
