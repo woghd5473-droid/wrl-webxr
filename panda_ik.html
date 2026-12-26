@@ -384,6 +384,8 @@
         const planeHit = new THREE.Vector3();
         const grabOffset = new THREE.Vector3();
         const camForward = new THREE.Vector3();
+        const camWorldPos = new THREE.Vector3();
+        const depthRayDir = new THREE.Vector3();
         const tempWorldA = new THREE.Vector3();
         const tempWorldB = new THREE.Vector3();
         const tempBaseA = new THREE.Vector3();
@@ -503,6 +505,25 @@
           }
         }
 
+        // 카메라 -> 목표 구를 잇는 시선 레이 방향으로 앞/뒤 깊이 이동 (마우스 커서 아래 고정 유지)
+        function moveTargetAlongViewRay(delta) {
+          const threeCam = cameraEl.getObject3D('camera');
+          if (!threeCam) return;
+          threeCam.getWorldPosition(camWorldPos);
+          targetSphereEl.object3D.updateMatrixWorld(true);
+          targetSphereEl.object3D.getWorldPosition(tempWorldA);
+          depthRayDir.subVectors(tempWorldA, camWorldPos);
+          const currentDist = depthRayDir.length();
+          if (currentDist < 1e-4) return;
+          depthRayDir.divideScalar(currentDist);
+
+          // 카메라 뒤로 넘어가거나 너무 멀어지지 않도록 거리 제한 (0.35m ~ 4.0m)
+          const nextDist = Math.max(0.35, Math.min(4.0, currentDist + delta));
+          targetSphereEl.object3D.position.addScaledVector(depthRayDir, nextDist - currentDist);
+          clampTargetPosition(targetSphereEl.object3D.position);
+          refreshDragPlaneAndOffset();
+        }
+
         function setupMouseDragInteraction() {
           const canvas = sceneEl.canvas;
 
@@ -541,12 +562,9 @@
 
             if (isDragging) {
               if (e.shiftKey) {
-                // Shift + 상하 드래그: 카메라 앞/뒤(깊이) 방향으로 목표 구 이동
+                // Shift + 상하 드래그: 카메라 -> 목표 구 레이 방향으로 깊이 이동
                 const dy = e.clientY - prevMouseY;
-                threeCam.getWorldDirection(camForward);
-                targetSphereEl.object3D.position.addScaledVector(camForward, -dy * 0.004);
-                clampTargetPosition(targetSphereEl.object3D.position);
-                refreshDragPlaneAndOffset();
+                moveTargetAlongViewRay(-dy * 0.004);
               } else if (raycaster.ray.intersectPlane(dragPlane, planeHit)) {
                 targetSphereEl.object3D.position.copy(planeHit).add(grabOffset);
                 clampTargetPosition(targetSphereEl.object3D.position);
@@ -588,13 +606,8 @@
               e.preventDefault();
               lastMouseX = e.clientX;
               lastMouseY = e.clientY;
-              const threeCam = cameraEl.getObject3D('camera');
-              threeCam.getWorldDirection(camForward);
-              // 휠 위로 굴리면 멀어지고, 아래로 당기면 가까워지도록 이동
-              const delta = -Math.sign(e.deltaY) * 0.04;
-              targetSphereEl.object3D.position.addScaledVector(camForward, delta);
-              clampTargetPosition(targetSphereEl.object3D.position);
-              refreshDragPlaneAndOffset();
+              // 휠 위로 굴리면 멀어지고, 아래로 당기면 가까워지도록 시선 레이 방향 이동
+              moveTargetAlongViewRay(-Math.sign(e.deltaY) * 0.04);
             },
             { passive: false }
           );
@@ -658,17 +671,11 @@
 
             const dtSec = Math.min(0.05, Math.max(0.001, (timeDelta || 16) / 1000));
 
-            // 1. PC Q/E 키로 목표 구 앞/뒤(깊이) 이동
+            // 1. PC Q/E 키로 목표 구 앞/뒤(깊이) 이동 (카메라 -> 목표 구 시선 레이 방향)
             if (!isInVR && (pressedKeys.has('q') || pressedKeys.has('e'))) {
               if (controlMode !== 'ik') setMode('ik');
-              const threeCam = cameraEl.getObject3D('camera');
-              if (threeCam) {
-                threeCam.getWorldDirection(camForward);
-                const dirSign = (pressedKeys.has('q') ? 1 : 0) - (pressedKeys.has('e') ? 1 : 0);
-                targetSphereEl.object3D.position.addScaledVector(camForward, dirSign * 0.65 * dtSec);
-                clampTargetPosition(targetSphereEl.object3D.position);
-                refreshDragPlaneAndOffset();
-              }
+              const dirSign = (pressedKeys.has('q') ? 1 : 0) - (pressedKeys.has('e') ? 1 : 0);
+              moveTargetAlongViewRay(dirSign * 0.65 * dtSec);
             }
 
             // 2. WebXR 컨트롤러 잡기(Direct/Remote Grab) 업데이트
@@ -735,7 +742,7 @@
                   : 'IDLE';
               const reachLabel = errMm < 5.0 ? 'OK' : 'OUT OF REACH';
               const textVal = [
-                `Franka Panda 7-DOF IK [v8] View:${vrOrbitAngleDeg}deg`,
+                `Franka Panda 7-DOF IK [v9] View:${vrOrbitAngleDeg}deg`,
                 `Grab: ${grabLabel}  Scale: ${xrStatus.scale.toFixed(1)}x`,
                 `Target: ${fmtVec(tempBaseA)}`,
                 `EE    : ${fmtVec(tempBaseB)}`,
