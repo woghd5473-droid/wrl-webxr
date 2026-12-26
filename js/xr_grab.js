@@ -1,15 +1,14 @@
 /**
- * Meta Quest 2 WebXR 컨트롤러 인터랙션 모듈 (v5)
- * - 선택(Selection):
- *     1) 목표 구 근처(0.25m 이내)에서 버튼 -> Direct Grab
- *     2) 멀리서 레이저로 목표 구를 겨냥하고 버튼 -> Remote Grab (허공 오작동 방지)
+ * Meta Quest 2 WebXR 컨트롤러 인터랙션 모듈 (v8)
+ * - 선택(Selection) — 검지 트리거(Trigger) 단일화:
+ *     1) 목표 구 근처(0.25m 이내)에서 트리거 -> Direct Grab
+ *     2) 멀리서 레이저로 목표 구를 겨냥하고 트리거 -> Remote Grab (허공 오작동 방지)
  * - 조작(Manipulation — Direct/Remote 통일):
  *     잡은 순간의 Grab Offset을 유지한 채 컨트롤러 3D 이동량 그대로 추종
  *     target = startTarget + scale * (currentHand - startHand)
- *     -> 조이스틱 없이 팔의 앞/뒤/상/하/좌/우 움직임만으로 깊이까지 직관적으로 제어
  * - 잡지 않은 상태에서 엄지 조이스틱 좌/우 톡 -> 로봇 중심 45도 시점 공전 (Orbit Snap Turn)
- * - A/X 버튼: 로봇 Home 자세 리셋
- * - B/Y 버튼: Scaled Manipulation 배율 순환 (1.0x -> 0.5x 정밀 -> 2.0x 확장)
+ * - 오른손 A 버튼: 로봇 Home 자세 리셋
+ * - 오른손 B 버튼: Scaled Manipulation 배율 순환 (1.0x -> 0.5x 정밀 -> 2.0x 확장)
  */
 (function (global) {
   'use strict';
@@ -36,7 +35,6 @@
 
     const state = {
       activeHand: null,
-      activeButton: null,       // 'grip' | 'trigger'
       grabType: 'none',         // 'none' | 'direct' | 'remote'
       scaleIdx: 0,
       scale: SCALE_PRESETS[0],
@@ -60,7 +58,7 @@
     const rayLines = new Map();
     const prevBtnState = new Map();
     hands.forEach((h) => {
-      prevBtnState.set(h, { trigger: false, grip: false, ax: false, by: false, snapLatched: false });
+      prevBtnState.set(h, { trigger: false, a: false, b: false, snapLatched: false });
     });
 
     // 각 컨트롤러 앞쪽으로 뻗는 조준 레이저 선 생성
@@ -113,12 +111,12 @@
     }
 
     /**
-     * 자동 전환 원버튼 Grab:
+     * 자동 전환 트리거 Grab:
      * 1순위) 구 근처(0.25m 이내) -> Direct Grab
      * 2순위) 레이저 조준 히트    -> Remote Grab
      * 두 모드 모두 잡은 순간의 Grab Offset을 기준으로 3D 평행이동 제어
      */
-    function tryHybridGrab(handEl, buttonKind) {
+    function tryHybridGrab(handEl) {
       if (state.grabType !== 'none') return;
 
       getHandRay(handEl, _handPos, _rayDir);
@@ -128,7 +126,6 @@
       if (dist <= DIRECT_GRAB_RADIUS) {
         if (onModeChange) onModeChange('ik');
         state.activeHand = handEl;
-        state.activeButton = buttonKind;
         state.grabType = 'direct';
         state.grabStartHandPos.copy(_handPos);
         state.grabStartTargetPos.copy(_targetPos);
@@ -140,7 +137,6 @@
       if (hitT !== null) {
         if (onModeChange) onModeChange('ik');
         state.activeHand = handEl;
-        state.activeButton = buttonKind;
         state.grabType = 'remote';
         state.grabStartHandPos.copy(_handPos);
         state.grabStartTargetPos.copy(_targetPos);
@@ -148,11 +144,9 @@
       }
     }
 
-    function stopGrab(handEl, buttonKind) {
+    function stopGrab(handEl) {
       if (state.activeHand !== handEl) return;
-      if (buttonKind && state.activeButton && state.activeButton !== buttonKind) return;
       state.activeHand = null;
-      state.activeButton = null;
       state.grabType = 'none';
       notifyState();
     }
@@ -180,15 +174,9 @@
     }
 
     hands.forEach((handEl) => {
-      const onGripDown = () => tryHybridGrab(handEl, 'grip');
-      const onGripUp = () => stopGrab(handEl, 'grip');
-      handEl.addEventListener('gripdown', onGripDown);
-      handEl.addEventListener('gripup', onGripUp);
-      handEl.addEventListener('squeezestart', onGripDown);
-      handEl.addEventListener('squeezeend', onGripUp);
-
-      const onTriggerDown = () => tryHybridGrab(handEl, 'trigger');
-      const onTriggerUp = () => stopGrab(handEl, 'trigger');
+      // 검지 트리거(Trigger) 전용 잡기
+      const onTriggerDown = () => tryHybridGrab(handEl);
+      const onTriggerUp = () => stopGrab(handEl);
       handEl.addEventListener('triggerdown', onTriggerDown);
       handEl.addEventListener('triggerup', onTriggerUp);
       handEl.addEventListener('selectstart', onTriggerDown);
@@ -200,15 +188,16 @@
         handleOrbitSnapInput(handEl, x);
       });
 
-      handEl.addEventListener('abuttondown', () => onReset && onReset());
-      handEl.addEventListener('xbuttondown', () => onReset && onReset());
-      handEl.addEventListener('bbuttondown', cycleScale);
-      handEl.addEventListener('ybuttondown', cycleScale);
+      // 오른손 전용 버튼: A(리셋), B(배율 순환)
+      if (handEl === rightHandEl) {
+        handEl.addEventListener('abuttondown', () => onReset && onReset());
+        handEl.addEventListener('bbuttondown', cycleScale);
+      }
     });
 
     /**
      * WebXR Gamepad(xr-standard) 직접 폴링 백업
-     * buttons[0]=Trigger, buttons[1]=Grip, buttons[4]=A/X, buttons[5]=B/Y, axes[2]=Stick X
+     * buttons[0]=Trigger, (오른손 전용) buttons[4]=A, buttons[5]=B, axes[2]=Stick X
      */
     function pollGamepads() {
       hands.forEach((handEl) => {
@@ -219,27 +208,24 @@
 
         const prev = prevBtnState.get(handEl);
         const trigNow = !!(gp.buttons[0] && (gp.buttons[0].pressed || gp.buttons[0].value > 0.5));
-        const gripNow = !!(gp.buttons[1] && (gp.buttons[1].pressed || gp.buttons[1].value > 0.5));
-        const axNow = !!(gp.buttons[4] && gp.buttons[4].pressed);
-        const byNow = !!(gp.buttons[5] && gp.buttons[5].pressed);
 
-        if (gripNow && !prev.grip && state.grabType === 'none') tryHybridGrab(handEl, 'grip');
-        if (!gripNow && prev.grip && state.activeHand === handEl && state.activeButton === 'grip') stopGrab(handEl, 'grip');
+        if (trigNow && !prev.trigger && state.grabType === 'none') tryHybridGrab(handEl);
+        if (!trigNow && prev.trigger && state.activeHand === handEl) stopGrab(handEl);
 
-        if (trigNow && !prev.trigger && state.grabType === 'none') tryHybridGrab(handEl, 'trigger');
-        if (!trigNow && prev.trigger && state.activeHand === handEl && state.activeButton === 'trigger') stopGrab(handEl, 'trigger');
-
-        if (axNow && !prev.ax && onReset) onReset();
-        if (byNow && !prev.by) cycleScale();
+        if (handEl === rightHandEl) {
+          const aNow = !!(gp.buttons[4] && gp.buttons[4].pressed);
+          const bNow = !!(gp.buttons[5] && gp.buttons[5].pressed);
+          if (aNow && !prev.a && onReset) onReset();
+          if (bNow && !prev.b) cycleScale();
+          prev.a = aNow;
+          prev.b = bNow;
+        }
 
         if (state.grabType === 'none' && gp.axes && gp.axes.length >= 3) {
           handleOrbitSnapInput(handEl, gp.axes[2]);
         }
 
         prev.trigger = trigNow;
-        prev.grip = gripNow;
-        prev.ax = axNow;
-        prev.by = byNow;
       });
     }
 

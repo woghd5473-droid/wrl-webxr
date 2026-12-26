@@ -5,10 +5,10 @@
     <title>WRL Step 2-B & 3 — Franka Emika Panda URDF + PC 드래그 7-DOF IK</title>
     <!-- A-Frame 1.6.0 (Three.js, WebGL, WebXR 포함) -->
     <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
-    <!-- 모듈화된 Panda URDF 로더, 7-DOF IK 솔버, WebXR 컨트롤러 인터랙션 (캐시 갱신용 ?v=6) -->
-    <script src="js/panda_urdf.js?v=6"></script>
-    <script src="js/panda_ik.js?v=6"></script>
-    <script src="js/xr_grab.js?v=6"></script>
+    <!-- 모듈화된 Panda URDF 로더, 7-DOF IK 솔버, WebXR 컨트롤러 인터랙션 (캐시 갱신용 ?v=8) -->
+    <script src="js/panda_urdf.js?v=8"></script>
+    <script src="js/panda_ik.js?v=8"></script>
+    <script src="js/xr_grab.js?v=8"></script>
     <script>
       // WebXR immersive-vr 세션에서는 window.requestAnimationFrame이 정지되므로
       // 반드시 A-Frame 컴포넌트의 tick(XRSession.requestAnimationFrame)으로 매 프레임 루프를 실행해야 함
@@ -211,11 +211,11 @@
         • <b>주황색 구 클릭+드래그:</b> 화면 평면 이동<br />
         • <b>Q / E 키</b> (또는 <b>휠 / Shift+드래그</b>): 앞·뒤 깊이 이동<br />
         • <b>빈 공간 드래그 / WASD:</b> 카메라 시점 이동<br /><br />
-        <b>Quest 2 VR 컨트롤러 조작법 (v5)</b><br />
-        • <b>그립 / 트리거 (자동 전환):</b> 가까이선 직접 선택, 멀리선 레이저 선택<br />
+        <b>Quest 2 VR 컨트롤러 조작법 (v8)</b><br />
+        • <b>검지 트리거(Trigger):</b> 가까이선 직접 선택, 멀리선 레이저 선택<br />
         • <b>잡은 뒤 이동:</b> Grab Offset 유지 — 팔 움직임만으로 깊이까지 3D 조작<br />
         • <b>안 잡은 채 조이스틱 좌/우:</b> 로봇 주위 45° 시점 이동 (360° 관찰)<br />
-        • <b>A/X:</b> Home 리셋 · <b>B/Y:</b> 배율 1.0x → 0.5x → 2.0x
+        • <b>A 버튼:</b> Home 리셋 · <b>B 버튼:</b> 배율 1.0x → 0.5x → 2.0x
       </div>
     </div>
 
@@ -735,13 +735,13 @@
                   : 'IDLE';
               const reachLabel = errMm < 5.0 ? 'OK' : 'OUT OF REACH';
               const textVal = [
-                `Franka Panda 7-DOF IK [v7] View:${vrOrbitAngleDeg}deg`,
+                `Franka Panda 7-DOF IK [v8] View:${vrOrbitAngleDeg}deg`,
                 `Grab: ${grabLabel}  Scale: ${xrStatus.scale.toFixed(1)}x`,
                 `Target: ${fmtVec(tempBaseA)}`,
                 `EE    : ${fmtVec(tempBaseB)}`,
                 `Error : ${errMm.toFixed(1)} mm (${reachLabel})`,
-                'Grip/Trig=Grab(3D Offset) | Stick L/R=Orbit',
-                'A/X=Reset | B/Y=Scale 1.0/0.5/2.0x'
+                'Trigger=Grab(3D Offset) | Stick L/R=Orbit',
+                'A=Reset | B=Scale 1.0/0.5/2.0x'
               ].join('\n');
               vrPanelTextEl.setAttribute('value', textVal);
             }

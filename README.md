@@ -17,11 +17,11 @@ Meta Quest 2 및 PC 웹 브라우저에서 **Franka Emika Panda (7-DOF)** 가상
 - **Franka Emika Panda URDF 로더 (`js/panda_urdf.js`):** URDF XML 직접 파싱, `Z-up → Y-up` 좌표 변환, `origin → axis` 2단 관절 계층, URDF `soft_limit` 적용
 - **7-DOF Position IK (`js/panda_ik.js`):** Geometric Position Jacobian + Damped Least Squares(DLS) + Null-space Home 자세 보정 + 관절 제한 클램핑
 - **WebXR 컨트롤러 인터랙션 (`js/xr_grab.js`):**
-  - **자동 전환 원버튼 (그립 / 트리거):** 근접(`0.25m` 이내) 시 `Direct Grab`, 원거리 레이저 조준 시 `Remote Grab`
+  - **검지 트리거(Trigger) 자동 전환:** 근접(`0.25m` 이내) 시 `Direct Grab`, 원거리 레이저 조준 시 `Remote Grab`
   - **Grab Offset 3D 평행이동:** 잡은 순간의 상대 위치를 유지하여 Snapping 없이 팔 움직임만으로 3D(깊이 포함) 제어
-  - **Scaled Manipulation (`B`/`Y` 버튼):** 조작 배율 `1.0x → 0.5x(정밀) → 2.0x(확장)` 순환
+  - **Scaled Manipulation (`B` 버튼):** 조작 배율 `1.0x → 0.5x(정밀) → 2.0x(확장)` 순환
   - **360° 시점 이동 (미파지 시 조이스틱 좌/우):** 로봇 중심 `45°` 스냅 공전 (`Orbit Snap Turn`)
-  - **Home 자세 리셋 (`A`/`X` 버튼)** 및 VR 3D 공중 상태/오차 정보판
+  - **Home 자세 리셋 (`A` 버튼)** 및 VR 3D 공중 상태/오차 정보판
 
 ---
 
@@ -34,11 +34,11 @@ Meta Quest 2 및 PC 웹 브라우저에서 **Franka Emika Panda (7-DOF)** 가상
 - **왼쪽 HUD:** IK 드래그 모드 ↔ FK 수동 슬라이더 전환, Home 리셋, Base 기준 좌표 및 오차(`mm`) 확인
 
 ### Meta Quest 2 (VR 모드)
-- **중지 그립(Grip) 또는 검지 트리거(Trigger):** 구 근처에서 누르면 직접 잡기, 멀리서 레이저로 겨냥해 누르면 원거리 잡기
+- **검지 트리거(Trigger):** 구 근처에서 누르면 직접 잡기, 멀리서 레이저로 겨냥해 누르면 원거리 잡기
 - **잡은 상태 팔 이동:** 3D 전 방향(깊이 포함) 조작
 - **안 잡은 상태 조이스틱 좌/우:** 로봇 주위 `45°` 시점 이동
-- **`A` / `X` 버튼:** Home 자세 리셋
-- **`B` / `Y` 버튼:** 조작 배율 전환 (`1.0x / 0.5x / 2.0x`)
+- **오른손 `A` 버튼:** Home 자세 리셋
+- **오른손 `B` 버튼:** 조작 배율 전환 (`1.0x / 0.5x / 2.0x`)
 
 ---
 
